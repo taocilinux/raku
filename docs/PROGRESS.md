@@ -178,6 +178,9 @@ In-repo (this run, tested):
   No VM in this repo; **no claim without a run**.
 - GM1 externals still apply (`glaze_shell_v1`, Handheld policy, …).
 
+Home seeding uses discovered installed apps (not seeded built-ins, so no
+dead icons); `raku-core::apps::AppId` built-ins resolve at launch time.
+
 Not done in-repo yet (later milestones, not GM2-blocking): native
 built-in app pages (GM4/GM7; `AppKind::Native` resolves, no page yet),
 real compositor gesture velocity handoff (GM3), widgets (GM7), Shelf

@@ -423,12 +423,10 @@ fn render_dock(state: &Rc<RefCell<ShellState>>, dock: &GtkBox) {
 // ------------------------------------------------------------------ misc
 
 fn seed_layout(metrics: &GridMetrics, registry: &[AppEntry]) -> Layout {
-    let mut ids: Vec<String> = AppId::ALL.iter().map(|a| a.id().to_string()).collect();
-    for e in registry {
-        if !ids.contains(&e.id) {
-            ids.push(e.id.clone());
-        }
-    }
+    // Seed from discovered installed apps (freedesktop registry). Raku
+    // built-ins (`AppId::ALL`) resolve at launch time but have no native
+    // page yet (GM4+); they aren't seeded so home has no dead icons.
+    let ids: Vec<String> = registry.iter().map(|e| e.id.clone()).collect();
     layout::seed_default(metrics, &ids, "phone")
 }
 
