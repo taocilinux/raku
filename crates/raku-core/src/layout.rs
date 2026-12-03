@@ -1370,4 +1370,35 @@ mod tests {
             std::path::PathBuf::from("/cfg/glaze/mobile-home.toml")
         );
     }
+
+    // GM7 acceptance model: drag icon across pages + into folder; layout persists after restart.
+    #[test]
+    fn gm7_drag_across_pages_into_folder_persists() {
+        let dir = std::env::temp_dir().join(format!("raku-gm7-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("mobile-home.toml");
+        let mut l = Layout::new(4, 6);
+        // two apps; `a` dragged across pages onto `b`
+        l.add(Item::app("a.app"));
+        l.add(Item::app("b.app"));
+        // force `a` on page 0, `b` on page 1 (drag across pages)
+        if let Some(p) = l.placements.iter_mut().find(|p| matches!(&p.item.kind, ItemKind::App { .. } ) && p.item.id == "a.app") {
+            p.cell.page = 0;
+        }
+        if let Some(p) = l.placements.iter_mut().find(|p| p.item.id == "b.app") {
+            p.cell.page = 1;
+        }
+        let n0 = l.placements.len();
+        // drag across page into a folder created on drop
+        assert!(l.apply_drop("a.app", &crate::edit::DropTarget::OnIcon { id: "b.app".into() }));
+        assert!(l.placements.len() < n0 + 1); // merged, not extra cell
+        assert!(l.folders.iter().any(|f| f.apps.iter().any(|x| x == "a.app") && f.apps.iter().any(|x| x == "b.app")));
+        // persist + reload ("restart")
+        l.save(&path).unwrap();
+        let back = Layout::load(&path, 4, 6);
+        assert_eq!(back.folders, l.folders);
+        assert_eq!(back.version, MOBILE_HOME_VERSION);
+        assert!(back.folders.iter().any(|f| f.apps.iter().any(|x| x == "a.app")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
