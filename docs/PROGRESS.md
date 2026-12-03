@@ -8,7 +8,7 @@ then iOS-style polish). Status values: **done**, **in progress**, **blocked**,
 specs live under `docs/external/`. GM status reflects what is verifiable in
 this repository; external items are listed separately and never claimed done.
 
-Current milestone: **GM2**.
+Current milestone: **GM3**.
 
 ## GM0 — Decisions + portable core — done
 
@@ -116,7 +116,7 @@ no GTK4, it will sit behind a cargo feature that is off by default so the
 workspace still builds and tests here; this note stands as the marker. This
 host has no `gtk4`/`gtk4-layer-shell` pkg-config entries (checked).
 
-## GM2 — Home + launch — in progress
+## GM2 — Home + launch — done
 
 In-repo (this run, tested):
 
@@ -156,9 +156,27 @@ In-repo (this run, tested):
   `icon_rect`, `page_count`, `page_items`, `launch_rect` +
   `LAUNCH_CORNER_RATIO = 0.225`, dock pin/unpin/toggle + capacity,
   `seed_default`, `mobile_home_path`, page-dot consts.
+- `raku-core::layout` (this run, tested): `folder_preview(folder_id,
+  max)` + `folder(id)` lookup, `FOLDER_PREVIEW_COLS` = 3 /
+  `FOLDER_PREVIEW_MAX` = 9 (3x3 tile, reuses `Folder::preview` +
+  `FOLDER_PAGE_SIZE`), `page_dots(page_count, current)` +
+  `page_dot_alpha`, `PAGE_DOT_ACTIVE_ALPHA`.
 - `raku-core::motion::snap_page` (tested): §2.1 snap target
   `round((offset + project(v))/W)`, ±1 page clamp, page-count clamp,
   `PROJECT_R_NORMAL`.
+- `raku-core::motion` (this run, tested): `estimate_velocity`
+  (least-squares slope, trailing window) + `VelocityTracker`.
+- `raku-core::apps` (this run, tested): `spawn_with_activation_token`
+  (child env `XDG_ACTIVATION_TOKEN`, `docs/external/gm2-launch.md` §2;
+  `spawn` delegates), `wrap_terminal` + `Terminal=true` handling in
+  `launch` (terminal emulator via `terminal_command` on `PATH`, `-e`).
+- `apps/raku::gtk_app` (this run, feature `gtk`): rendered **page dots**
+  (incl. trailing Shelf page; 6pt/9pt, active/inactive alpha),
+  **folder 3x3 mini-grid preview** tiles, icon/name resolution shared,
+  **paging release velocity** (`VelocityTracker`, 100 ms window →
+  `snap_page`, `PROJECT_R_NORMAL`) and correct snap clamp from the page
+  at drag start (was clamping from page at drag end). Re-compile-verified
+  `--features gtk` + `clippy -D warnings`.
 - `apps/raku::launch` re-exports.
 - `docs/external/gm2-launch.md` — precise **external** spec.
 

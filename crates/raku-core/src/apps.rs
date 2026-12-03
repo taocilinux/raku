@@ -580,11 +580,9 @@ mod tests {
         let mut content = String::new();
         for _ in 0..200 {
             if let Ok(s) = std::fs::read_to_string(&out) {
-                if !s.is_empty() || std::path::Path::new(&out).exists() {
-                    content = s;
-                    if !content.is_empty() {
-                        break;
-                    }
+                content = s;
+                if !content.is_empty() {
+                    break;
                 }
             }
             std::thread::sleep(std::time::Duration::from_millis(10));
