@@ -44,6 +44,8 @@ pub mod motion;
 pub mod nav;
 pub mod notify;
 pub mod sched;
+pub mod search;
 pub mod shelf;
 pub mod store;
 pub mod theme;
+pub mod widget;
