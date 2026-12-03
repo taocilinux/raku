@@ -19,8 +19,8 @@
 //! - **scanout %**: `scanout / frames`.
 //! - **idle-60s** ([`Scenario::Idle60s`]): `after_settle_frames` counts
 //!   frames with `render_start_ns - scene_start_ns >= IDLE_SETTLE_NS`
-//!   (1 s) excluding minute ticks (scene `<scenario>:minute-tick`, or
-//!   non-tick render inside the scenario counts);
+//!   (1 s), excluding minute ticks (scene `<scenario>:minute-tick`);
+//!   every non-tick render inside the scenario counts;
 //!   `idle_zero_frames` = `after_settle_frames == 0`.
 //!   **GM1 acceptance: `idle-60s` renders 0 frames after the first 1 s
 //!   (± minute tick).**
