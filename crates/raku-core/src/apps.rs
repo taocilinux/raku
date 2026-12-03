@@ -279,6 +279,115 @@ pub fn normalize_url(input: &str) -> Option<String> {
     Some(format!("https://duckduckgo.com/?q={q}"))
 }
 
+// ------------------------------------------------------------------ launch
+
+/// What a home/folder/dock tap resolves to (GM2 home + launch).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Launch {
+    /// Raku built-in native app.
+    Builtin(AppId),
+    /// External process: argv, `Terminal` hint, display name, app id.
+    Command {
+        argv: Vec<String>,
+        terminal: bool,
+        name: String,
+        app_id: String,
+    },
+    /// D-Bus activatable freedesktop app (no `Exec`); caller activates
+    /// `app_id` over the session bus.
+    DbusActivatable { app_id: String, name: String },
+}
+
+/// Outcome of a launch attempt.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LaunchOutcome {
+    /// Built-in page shown in-shell.
+    Builtin(AppId),
+    /// External process spawned, child PID (survives open/close cycles;
+    /// shell never kills it; GM2 acceptance `app PID survives 20
+    /// open/close cycles`).
+    Spawned { pid: u32, app_id: String },
+    /// D-Bus activation requested.
+    DbusActivated { app_id: String },
+    /// Nothing to launch.
+    NotFound,
+    /// Spawn failed.
+    Failed(String),
+}
+
+/// Resolve app id `id` to a [`Launch`]: Raku built-in first, then
+/// `registry` (freedesktop apps; id match on desktop-file id or
+/// `StartupWMClass`). `registry` entries produce `argv` via `Exec`
+/// expansion with an empty file list.
+pub fn resolve_launch(id: &str, registry: &[crate::desktop::AppEntry]) -> Option<Launch> {
+    if let Some(app) = AppId::from_id(id) {
+        return Some(Launch::Builtin(app));
+    }
+    let entry = registry.iter().find(|e| {
+        e.id == id
+            || e.id.strip_suffix(".desktop") == Some(id)
+            || e.startup_wm_class.as_deref() == Some(id)
+    })?;
+    launch_for_entry(entry, &crate::desktop::ExecContext::empty(&entry.name))
+}
+
+/// [`Launch`] for one registry entry; `ctx` for `Exec` field-code files.
+pub fn launch_for_entry(
+    entry: &crate::desktop::AppEntry,
+    ctx: &crate::desktop::ExecContext,
+) -> Option<Launch> {
+    if let Some(argv) = entry.command(ctx) {
+        return Some(Launch::Command {
+            argv,
+            terminal: entry.terminal,
+            name: entry.name.clone(),
+            app_id: entry.id.clone(),
+        });
+    }
+    if entry.dbus_activatable {
+        return Some(Launch::DbusActivatable {
+            app_id: entry
+                .id
+                .strip_suffix(".desktop")
+                .unwrap_or(&entry.id)
+                .to_string(),
+            name: entry.name.clone(),
+        });
+    }
+    None
+}
+
+/// Spawn `argv` (no shell), inherit stdio off; returns child PID.
+/// The child is **not** killed on app close; the shell does not reap it
+/// (design GM2: app PID survives open/close; session owns children).
+pub fn spawn(argv: &[String]) -> std::io::Result<u32> {
+    let Some((prog, args)) = argv.split_first() else {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "empty argv",
+        ));
+    };
+    let child = std::process::Command::new(prog)
+        .args(args)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()?;
+    Ok(child.id())
+}
+
+/// Resolve + spawn. Built-ins return [`LaunchOutcome::Builtin`].
+pub fn launch(id: &str, registry: &[crate::desktop::AppEntry]) -> LaunchOutcome {
+    match resolve_launch(id, registry) {
+        None => LaunchOutcome::NotFound,
+        Some(Launch::Builtin(a)) => LaunchOutcome::Builtin(a),
+        Some(Launch::DbusActivatable { app_id, .. }) => LaunchOutcome::DbusActivated { app_id },
+        Some(Launch::Command { argv, app_id, .. }) => match spawn(&argv) {
+            Ok(pid) => LaunchOutcome::Spawned { pid, app_id },
+            Err(e) => LaunchOutcome::Failed(e.to_string()),
+        },
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -340,5 +449,63 @@ mod tests {
                 assert!(fill.contrast_ratio(glyph) >= 3.0, "{:?}", a);
             }
         }
+    }
+    #[test]
+    fn launch_resolution() {
+        use crate::desktop::AppEntry;
+        let builtin = AppId::Phone.id().to_string();
+        assert_eq!(
+            resolve_launch(&builtin, &[]),
+            Some(Launch::Builtin(AppId::Phone))
+        );
+        let entry = AppEntry {
+            id: "org.gnome.gedit.desktop".into(),
+            path: "/x".into(),
+            name: "Text Editor".into(),
+            generic_name: String::new(),
+            comment: String::new(),
+            icon: None,
+            exec: "gedit %U".into(),
+            categories: vec![],
+            keywords: vec![],
+            only_show_in: vec![],
+            not_show_in: vec![],
+            dbus_activatable: false,
+            terminal: false,
+            startup_wm_class: Some("gedit".into()),
+            splash_color: None,
+            desktop_only: false,
+            x_glaze: Default::default(),
+        };
+        let reg = [entry.clone()];
+        // by id, by id sans .desktop, by StartupWMClass
+        for key in ["org.gnome.gedit.desktop", "org.gnome.gedit", "gedit"] {
+            match resolve_launch(key, &reg) {
+                Some(Launch::Command { argv, name, .. }) => {
+                    assert_eq!(argv, vec!["gedit".to_string()]);
+                    assert_eq!(name, "Text Editor");
+                }
+                other => panic!("{key}: {other:?}"),
+            }
+        }
+        assert!(resolve_launch("nope", &reg).is_none());
+        // D-Bus activatable without Exec
+        let mut dbus = entry.clone();
+        dbus.exec.clear();
+        dbus.dbus_activatable = true;
+        assert!(matches!(
+            resolve_launch("org.gnome.gedit.desktop", &[dbus]),
+            Some(Launch::DbusActivatable { .. })
+        ));
+    }
+
+    #[test]
+    fn spawn_runs_and_returns_pid() {
+        let pid = spawn(&["/bin/sh".into(), "-c".into(), "exit 0".into()]).unwrap();
+        assert!(pid > 0);
+        assert!(matches!(
+            launch("no.such.app", &[]),
+            LaunchOutcome::NotFound
+        ));
     }
 }
