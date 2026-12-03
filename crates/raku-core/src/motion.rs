@@ -233,6 +233,57 @@ pub fn project(x: f64, v_pt_per_ms: f64, r: f64) -> f64 {
     x + v_pt_per_ms * r / (1.0 - r)
 }
 
+/// Page snap for home paging (design §2.1): snap target =
+/// `round((offset + project(v))/W)`, clamped to ±1 page from `start_page`
+/// and to `0..page_count`. `offset_pt` = current scroll offset in pt
+/// (page index × page width + drag), `velocity_pt_per_ms` signed,
+/// `project_r` = [`PROJECT_R_NORMAL`]. `page_width` > 0.
+pub fn snap_page(
+    offset_pt: f64,
+    velocity_pt_per_ms: f64,
+    page_width: f64,
+    start_page: usize,
+    page_count: usize,
+    project_r: f64,
+) -> usize {
+    if page_width <= 0.0 || page_count == 0 {
+        return start_page.min(page_count.saturating_sub(1));
+    }
+    let projected = project(offset_pt, velocity_pt_per_ms, project_r);
+    let raw = (projected / page_width).round() as i64;
+    let start = start_page as i64;
+    let clamped = raw
+        .clamp(start - 1, start + 1)
+        .clamp(0, page_count as i64 - 1);
+    clamped.max(0) as usize
+}
+
+#[cfg(test)]
+mod snap_tests {
+    use super::*;
+
+    #[test]
+    fn snap_page_math() {
+        let w = 390.0;
+        // no movement stays
+        assert_eq!(snap_page(0.0, 0.0, w, 0, 3, PROJECT_R_NORMAL), 0);
+        // half-page drag + no velocity rounds to nearest
+        assert_eq!(snap_page(0.0, 0.0, w, 0, 3, PROJECT_R_NORMAL), 0);
+        assert_eq!(snap_page(200.0, 0.0, w, 0, 3, PROJECT_R_NORMAL), 1);
+        assert_eq!(snap_page(180.0, 0.0, w, 0, 3, PROJECT_R_NORMAL), 0);
+        // fling: velocity projects (v·499ms)
+        assert_eq!(snap_page(50.0, 1.0, w, 0, 3, PROJECT_R_NORMAL), 1);
+        assert_eq!(snap_page(50.0, -1.0, w, 1, 3, PROJECT_R_NORMAL), 0);
+        // clamped to ±1 page from start
+        assert_eq!(snap_page(3.0 * w, 0.0, w, 0, 10, PROJECT_R_NORMAL), 1);
+        assert_eq!(snap_page(-3.0 * w, 0.0, w, 1, 10, PROJECT_R_NORMAL), 0);
+        // clamped to page count
+        assert_eq!(snap_page(100.0 * w, 10.0, w, 2, 3, PROJECT_R_NORMAL), 2);
+        assert_eq!(snap_page(-100.0 * w, -10.0, w, 0, 3, PROJECT_R_NORMAL), 0);
+        // rubber edges: edge page can't go beyond
+        assert_eq!(snap_page(0.0, -5.0, w, 0, 3, PROJECT_R_NORMAL), 0);
+    }
+}
 #[cfg(test)]
 mod tests {
     use super::*;
