@@ -2,6 +2,11 @@
 
 Source: `docs/design.md` §6.6, §6.7, §6.8; GM1. **External — new module
 `glaze-compositor/src/frame_sched.rs`.** Replaces render-right-after-vblank.
+The **portable arithmetic** (`p95` window + EMA, `start = next_vblank −
+(p95 + margin)`, `missed`, idle→no-render tracker) is implemented +
+unit-tested in this repository as `raku-core::sched`
+(`DeadlineScheduler`, `IdleTracker`, `SAFETY_MARGIN_MS`=1.0); `frame_sched.rs` (external) owns vblank/GPU and should match
+those exact semantics.
 
 ## Render-deadline scheduling (§6.7)
 

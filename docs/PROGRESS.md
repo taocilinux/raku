@@ -90,6 +90,9 @@ acceptance items requiring them cannot be verified in this repository):
 - **`glaze-touch`** crate (recogniser moved from TilesDE, home bar, velocity
   tracker, resampler/predictor, `synth` tracks) — `docs/external/glaze-touch.md`.
 - **`wp_presentation`** — `docs/external/wp-presentation.md`.
+  Portable §6.7 render-deadline arithmetic is in-repo `raku-core::sched`
+  (`DeadlineScheduler`, `IdleTracker`; tested); external `frame_sched.rs`
+  owns vblank/GPU.
 - **`frame_sched.rs`** render-deadline scheduling, idle→no render, wakeup
   budget — `docs/external/frame-sched.md`.
 - **`bench.rs`** trace mode `glaze-compositor --bench`, `frames.jsonl`,
@@ -171,4 +174,5 @@ External: direct scanout, 90/120 Hz, VRR, PSR, `wp_linux_drm_syncobj_v1`,
 `zwp_idle_inhibit_manager_v1`, hardware testing H1/H2a. GM1's
 `raku-bench` gate + external bench spec (`docs/external/bench.md`) are the
 measurement path; `wp_presentation` spec `docs/external/wp-presentation.md`;
-frame policy `docs/external/frame-sched.md`. Not implemented in GM1.
+frame policy `docs/external/frame-sched.md`. Portable §6.7 arithmetic
+(`raku-core::sched`, GM1) + external `frame_sched.rs`. GM9 features not implemented in this run.
