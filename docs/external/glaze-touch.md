@@ -36,6 +36,13 @@ glaze-touch
 
 - bottom-edge recogniser emitting progress + velocity; quick switch;
   fast-up vs slow-up distinction; release decisions returned, not acted.
+- **In-repo portable reference**: `raku-core::nav::homebar::HomeBar`
+  (exact thresholds + precedence; synthetic tracks `nav::synth`;
+  home/switcher/quick-switch recognised 20/20; cancel `(0.32,1.0)`;
+  band 24 pt; pill 134x5@8; home `v_y<-800`/`dy>0.25H & v_y<300`;
+  switcher `dy>0.12H`+`|v|<150`x`120ms`; quick-switch `|dx|>40 &
+  |dx|>2|dy|`; velocity LSQ 100 ms `>=3`). Production `glaze-touch`
+  recogniser must match; GM3 contract `docs/external/gm3-navigation.md`.
 
 ### Velocity tracker
 
