@@ -8,7 +8,7 @@ then iOS-style polish). Status values: **done**, **in progress**, **blocked**,
 specs live under `docs/external/`. GM status reflects what is verifiable in
 this repository; external items are listed separately and never claimed done.
 
-Current milestone: **GM6** (GM3–GM5 done in-repo; external items tracked per milestone).
+Current milestone: **GM7** (GM3–GM6 done in-repo; external items tracked per milestone).
 
 ## GM0 — Decisions + portable core — done
 
@@ -428,13 +428,64 @@ cannot be verified in this repository; **no claim without a run**):
 - `glass.*` GM6; `KBD` app-resize spring producer external. GM1–GM4
   externals apply. **feedbackd** `keyboard-key-pressed` external.
 
-## GM6 — Materials — not started
+## GM6 — Materials — done
 
-External: `glaze_shell_v1.set_material`, compositor blur pipeline, tiers,
-microbench, cached wallpaper blur, vibrancy events (`material_luma`);
-`glaze-design` Glass tokens; `ext_background_effect_v1`. O1 (blur allowed in
-Handheld only) gate. `raku-core::dynamic` + `theme` already provide palette
-+ paper fallback. Not implemented in GM1.
+**In-repo (this run, tested).** Portable `raku-core::material`; own
+Glass tokens `raku-core::theme`; dynamic colour `raku-core::dynamic`
+(GM0). **No `glaze-design` dependency** (G3). External contract
+`docs/external/gm6-materials.md`. Paper fallback is complete; Glass
+additive.
+
+**O1** (allow blur Handheld-only?) **unanswered**; default **paper
+tier** until answered (`docs/design.md` §10, `docs/external/adr-00xx-
+raku-glass.md`). **GM6 cannot fully close without user O1 + first GPU
+runs** (marked external).
+
+- `MaterialTier::{Ultrathin,Thin,Regular,Thick,Paper}` tokens
+  `glass.ultrathin|thin|regular|thick|paper`; **paper opaque fallback
+  default on T0 / `reduced_effects`** (`effective`); O1.
+- `blur_spec` §1.2 table: kawase `n`/`offset`/start `1/2`|`1/4` + tint
+  α + saturation + grain; paper none α0.94; **3% grain 256²**; **±1/255
+  dither**; `glaze_rim` 1pt; hard warm offset 1.5; **live blur ≤25%,
+  ≤2 materials**; T1 frozen; T2 ≤30Hz/2nd-frame; `material_tint`.
+- `GpuTier::{T0,T1,T2,T3}`: `from_renderer` (llvmpipe/softpipe/pixman
+  → T0); `from_microbench_ms` (`>3`T1/`0.8-3`T2/`<0.8`T3); max Hz
+  60/60/90/120; materials/live-blur; cache key; **runtime demote one
+  (`>0.9·budget` 2s) / promote (`<0.6·budget` 30s)** `adjust_tier`.
+  Microbench + GPU timer + cache **external**.
+- `Vibrancy` `material_luma`: 1x1; **≤4Hz**; **0.08 L hysteresis**;
+  light/dark label α0.88/0.60/0.35.
+- `cached_blur_path`; `CACHED_BLUR_RESOLUTION_DIVISOR=4`;
+  `~/.cache/glaze/blur/<hash>.png`; static zero per-frame.
+- `Palette::glass` (GM0): `material_tint`, `glaze_rim`, paper/raised,
+  WCAG AA `glass_palette_meets_aa`; `dynamic` OKLab + AA; `ColorScheme`.
+- Paper tier everywhere in `apps/raku` GTK today; compositor blur
+  external.
+- Unit tested; `cargo fmt/clippy/test` green.
+
+**External** (not editable here; precise spec
+`docs/external/gm6-materials.md` + `docs/external/adr-00xx-raku-glass.md`
++ `docs/external/glaze-shell-v1.md`; **no claim without a run**):
+
+- **`glaze_shell_v1.set_material`**; **`material_luma`**; `ext_background_
+  effect_v1` (verify); `glaze-design` **`ThemeFamily::Glass`** + tokens;
+  **ADR-00xx-raku-glass** + **O1**. `animate_surface`.
+- **`glaze-compositor` `mobile/material/{blur,pool,tier}.rs`** kawase;
+  `compile_custom_texture_shader`; `GlesTexture`; texture pool; grain/
+  dither; `scripts/gen-textures.py`; **microbench** + `GL_EXT_disjoint_
+  timer_query`(verify)/fence; `~/.cache/glaze/gpu-tier.toml`.
+- **Damage tracking** §6.2; **direct scanout** §6.3 (GM9; context);
+  `wp_presentation`, `wp_content_type_v1`, `linux-dmabuf` v4,
+  `wp_linux_drm_syncobj_v1`, `wp_linux_drm_syncobj_v1`, `ext-idle`…
+  (`docs/external/wp-presentation.md`, `frame-sched.md`).
+- **Dynamic-colour portal**: `org.freedesktop.appearance accent-color`
+  + `color-scheme`; Taoci settings portal; `iio-sensor-proxy`;
+  sunrise/sunset; crossfade 400; `~/.cache/glaze/dyncolor/`. External.
+- **GM6 VM acceptance**: T0 paper auto; H1/H2a T2; Quick deck p95≤6
+  H2a; screenshots light/dark/dynamic; `docs/external/bench.md`,
+  `mobile-vm.md`. Not verifiable in this repository.
+- GM0/GM1 externals apply; GM1 `KBD`/`set_material` ordering on one
+  connection.
 
 ## GM7 — Widgets, Shelf, search, edit — not started
 
