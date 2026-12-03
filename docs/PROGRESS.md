@@ -8,7 +8,7 @@ then iOS-style polish). Status values: **done**, **in progress**, **blocked**,
 specs live under `docs/external/`. GM status reflects what is verifiable in
 this repository; external items are listed separately and never claimed done.
 
-Current milestone: **GM3**.
+Current milestone: **GM4** (GM3 done in-repo; external items tracked above).
 
 ## GM0 — Decisions + portable core — done
 
@@ -205,12 +205,85 @@ real compositor gesture velocity handoff (GM3), widgets (GM7), Shelf
 page content (GM7; placeholder slot rendered), dynamic colour (GM6),
 glass materials (GM6; paper tier only here).
 
-## GM3 — Navigation — not started
+## GM3 — Navigation — done
 
-External: home-bar recogniser + gesture emission (`glaze-touch`,
-`glaze_shell_v1.gesture`), switcher, rotation, edge-back policy in
-`glaze-compositor`. `raku-core::nav` already models app stack / switcher /
-back / gestures (GM0). Not implemented in GM1.
+**In-repo (this run, tested).** `raku-core::nav`, portable, GTK-free;
+precise external contract `docs/external/gm3-navigation.md`.
+
+- `nav::homebar::HomeBar` — home-bar recogniser (design §4.1). Consumes
+  timestamped samples in pt; bottom-edge band `EDGE_SWIPE_ZONE_PX` = 24
+  (consumed); home-indicator pill 134x5@8, `HOME_BAR_BAND_PX` = 34.
+  Emits `Began`/`Progress` (1:1 `dx`,`dy`, home-pull `progress`,
+  `vx`,`vy`,`speed`, `paused`, `quick_switch`, `rubber_px`)/`Released`.
+  Recognition exactly per §4.1: **Home** up `v_y < -800`, or
+  `dy > 0.25 H` + `v_y < 300`; **Switcher** up `dy > 0.12 H` + `|v| <
+  150` sustained `120 ms` (pause; paused release at `dy > 0.25 H` reads
+  Switcher); **Quick switch** `|dx| > 40` + `|dx| > 2|dy|` (`+1` older);
+  **Cancel** any other release → spring `CANCEL_SPRING` `(0.32, 1.0)`.
+  Velocity = LSQ per axis over trailing `100 ms` (`motion::estimate_velocity`,
+  ≥2; external ≥3), incl. idle hold; gesture handoff `v₀` (§5.1).
+  From home: up from bar no-op + `FROM_HOME_RUBBER_PX` = 8; Shelf
+  reported (`Context::from_shelf`; up again → page 1 shell-side).
+- `nav::synth` — deterministic synthetic tracks `home-fast`, `home-drag`,
+  `switcher`, `quick-switch-right`, `quick-switch-left`, `cancel`, no
+  wall clock/randomness. **GM3 acceptance in-repo: home, switcher,
+  quick switch each recognised 20/20.**
+- `nav::switcher::Switcher` + `SwitcherCard` + `CloseRequest`: MRU;
+  card width `0.72 W`, pitch `0.60 W`, top 150, title row 44 (icon 32),
+  radius `R_d`/28, depth `1 − 0.05·|i−focus|` (i≤2), scrub `r = 0.99`;
+  swipe-up close `v_y < -600` / `dy > 0.3 H` → `xdg_toplevel.close`,
+  **5 s grace, no SIGKILL** (`CARD_CLOSE_GRACE_MS` = 5000); existing
+  `nav::card_closes`; `apps` no-kill-on-close. (Compositor-drawn cards;
+  sending `xdg_toplevel.close` external.)
+- `nav::AppNav::quick_switch` (GM0) + home-bar `Gesture::QuickSwitch`;
+  `nav::apply` + `nav::apply_edge_back`.
+- `nav::rotation::RotationController` + `Orientation`: 90° snap;
+  **400 ms** debounce; `rotation_lock`; phone home portrait; apps
+  follow; event = snapshot old frame → configure (**250 ms** ack) →
+  spring `motion::ROTATE` `(0.45,1.0)` crossfade `p>0.6`; **PID
+  unchanged**. (Sensor + output transform + snapshot external.)
+- `nav::edge` edge-back policy (§4.3): **no Wayland back; left-edge**
+  inward only; swipes to app; **`X-Glaze-EdgeBack=key`** (`AppEntry.x_glaze
+  ["EdgeBack"]`, `X_GLAZE_EDGE_BACK_DESKTOP_KEY`) → compositor sends
+  **`KEY_BACK`** via `zwp_virtual_keyboard_v1`; no global back
+  intercept. `nav::classify` restricted to left edge.
+- `apps/raku` (feature `gtk`, compile-verified; **not linked/run**, no
+  GTK4 here): home-bar `GestureDrag` on the consumed bottom band feeds
+  `nav::HomeBar`, release applies `nav::apply` to `nav::AppNav`
+  (`from_home`/`from_shelf` from shell state). Feature off by default;
+  workspace builds/tests without GTK.
+- Every piece unit-tested in `raku-core`; `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace` green; GTK `--features gtk` clippy clean
+  against cached `gtk4` 0.11.5 + `gtk4-layer-shell` 0.8.1 with stub
+  pkg-config (`gtk4`, `gtk4-layer-shell-0`, `graphene*`).
+
+**External** (not editable here; precise spec
+`docs/external/gm3-navigation.md` + `docs/external/glaze-touch.md` +
+`docs/external/glaze-shell-v1.md`):
+
+- `glaze-touch::home_bar` production recogniser + **`glaze_shell_v1.gesture
+  (kind, progress, velocity)`** emission (`kind = home|switcher|back|
+  shade|qs`); parity with `raku-core::nav::homebar`; synthetic `synth`
+  tracks 20/20 on compositor. **GM3 acceptance synthetic 20/20** external.
+- **`glaze-compositor mobile/switcher.rs`** drawn cards (1/3-res snapshots,
+  2 Hz, 1/3-res, cap 8 LRU); **sends `xdg_toplevel.close`**; 5 s then
+  card gone; **no SIGKILL**; app PID stable. `switcher-scrub` p95.
+- **Rotation**: `iio-sensor-proxy` + output transform; 400 ms/250 ms;
+  snapshot spring `rotate`; **rotation with `foot` keeps PID and
+  re-configures within 250 ms**; `rotate` bench scenario. External.
+- **Edge-back**: `zwp_virtual_keyboard_v1` `KEY_BACK`; Taoci
+  `X-Glaze-EdgeBack=key` override; left-edge pass-through. External.
+- **GM3 VM acceptance** (home/switcher/quick-switch 20/20, switcher
+  close, rotation PID + 250 ms, edge-back, `switcher-scrub`/`rotate`
+  p95 ≤ 16.6 ms, jank ≤ 5 %, `docs/external/bench.md`, `mobile-vm.md`):
+  external; **no claim without a run**; not runnable in this repository.
+- GM1/GM2 externals still apply (`glaze_shell_v1`, Handheld/tablet,
+  `glaze-session`, …).
+
+**Not in GM3**: tablet split/slide-over/floating = **GM8**; native
+built-in pages = GM4+; glaze-keys `KEY_BACK` injection wiring = GM5
+(`zwp_virtual_keyboard_v1`, external).
 
 ## GM4 — System surfaces — not started
 
