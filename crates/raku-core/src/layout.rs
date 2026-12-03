@@ -249,6 +249,9 @@ pub struct Placement {
 
 /// Widgets per folder page (design §2.1: 9 per page).
 pub const FOLDER_PAGE_SIZE: usize = 9;
+/// Folder tile 3x3 mini-grid preview (design §2.1): up to 9 app ids.
+pub const FOLDER_PREVIEW_COLS: usize = 3;
+pub const FOLDER_PREVIEW_MAX: usize = 9;
 
 /// Folder tile: 3x3 mini-grid preview, open panel 300x300, 9 per page.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -436,6 +439,19 @@ impl Layout {
 
     pub fn get(&self, id: &str) -> Option<&Placement> {
         self.placements.iter().find(|p| p.item.id == id)
+    }
+
+    /// Folder by `folder_id`.
+    pub fn folder(&self, folder_id: &str) -> Option<&Folder> {
+        self.folders.iter().find(|f| f.id == folder_id)
+    }
+
+    /// 3x3 mini-grid preview for a folder tile (design §2.1): up to `max`
+    /// app ids from inside; unknown folder → empty.
+    pub fn folder_preview(&self, folder_id: &str, max: usize) -> Vec<String> {
+        self.folder(folder_id)
+            .map(|f| f.preview(max).to_vec())
+            .unwrap_or_default()
     }
 
     /// **First-fit with push**: move `id` to `target`. The moved item takes
@@ -778,7 +794,25 @@ pub fn icon_rect(cell: Cell, span: Span, metrics: &GridMetrics, screen_w: f64) -
 /// 6 pt dots, 9 pt pitch, active alpha 1.0 / others 0.35.
 pub const PAGE_DOT_SIZE: f64 = 6.0;
 pub const PAGE_DOT_PITCH: f64 = 9.0;
+pub const PAGE_DOT_ACTIVE_ALPHA: f64 = 1.0;
 pub const PAGE_DOT_INACTIVE_ALPHA: f64 = 0.35;
+
+/// Active flag per dot for `page_count` total pages (home + trailing
+/// Shelf page counted by caller); `current` clamped to `page_count - 1`.
+pub fn page_dots(page_count: usize, current: usize) -> Vec<bool> {
+    let n = page_count.max(1);
+    let cur = current.min(n - 1);
+    (0..n).map(|i| i == cur).collect()
+}
+
+/// Dot alpha for an active/inactive dot.
+pub fn page_dot_alpha(active: bool) -> f64 {
+    if active {
+        PAGE_DOT_ACTIVE_ALPHA
+    } else {
+        PAGE_DOT_INACTIVE_ALPHA
+    }
+}
 
 /// Seed a fresh home layout (first run): apps first-fit, dock seeded with
 /// the first `dock_slots` app ids. `app_ids` order = preferred order
@@ -1281,6 +1315,44 @@ mod tests {
         assert!((rect.w - 60.0).abs() < 1e-9);
         assert!((corner - 0.225 * 60.0).abs() < 1e-9);
         assert!(l.launch_rect("nope", &m, 390.0, 0.0, 0).is_none());
+    }
+
+    #[test]
+    fn folder_preview_3x3_and_unknown() {
+        let m = DeviceClass::PhoneCompact.metrics(390.0, 844.0, 600.0);
+        let mut l = Layout::new(m.cols, m.rows);
+        let id = l.create_folder(
+            "Utilities",
+            (0..12).map(|i| format!("app{i}")).collect(),
+            Cell { page: 0, col: 0, row: 0 },
+        );
+        // 3x3 mini-grid preview: first 9 app ids, stable order
+        let preview = l.folder_preview(&id, FOLDER_PREVIEW_MAX);
+        assert_eq!(preview.len(), 9);
+        assert_eq!(preview[0], "app0");
+        assert_eq!(preview[8], "app8");
+        assert_eq!(FOLDER_PREVIEW_COLS, 3);
+        // small folder → shorter preview; unknown folder → empty
+        assert!(l.folder_preview(&id, 3).len() == 3);
+        assert!(l.folder_preview("nope", FOLDER_PREVIEW_MAX).is_empty());
+        // full paging unaffected: folder pages of 9
+        assert_eq!(l.folder(&id).unwrap().pages(), 2);
+    }
+
+    #[test]
+    fn page_dot_model() {
+        assert_eq!(page_dots(1, 0), vec![true]);
+        assert_eq!(page_dots(3, 1), vec![false, true, false]);
+        assert_eq!(page_dots(3, 2), vec![false, false, true]);
+        // clamped current; at least one page
+        assert_eq!(page_dots(2, 99), vec![false, true]);
+        assert_eq!(page_dots(0, 0), vec![true]);
+        assert_eq!(page_dot_alpha(true), PAGE_DOT_ACTIVE_ALPHA);
+        assert_eq!(page_dot_alpha(false), PAGE_DOT_INACTIVE_ALPHA);
+        assert!((PAGE_DOT_ACTIVE_ALPHA - 1.0).abs() < 1e-12);
+        assert!((PAGE_DOT_INACTIVE_ALPHA - 0.35).abs() < 1e-12);
+        assert!((PAGE_DOT_SIZE - 6.0).abs() < 1e-12);
+        assert!((PAGE_DOT_PITCH - 9.0).abs() < 1e-12);
     }
 
     #[test]

@@ -201,6 +201,82 @@ pub fn overshoot_fraction(params: SpringParams) -> f64 {
 
 // ------------------------------------------------------------ rubber banding
 
+/// Least-squares slope (units per ms) over `samples` `(t_ms, x)`, restricted
+/// to the trailing `window_ms` before the latest sample. Fewer than two
+/// usable samples (or zero time spread) → 0. Design §4.1 release velocity;
+/// portable stand-in for `glaze-touch` velocity tracker in view layers.
+pub fn estimate_velocity(samples: &[(f64, f64)], window_ms: f64) -> f64 {
+    if samples.len() < 2 {
+        return 0.0;
+    }
+    let t_end = samples.iter().map(|s| s.0).fold(f64::NEG_INFINITY, f64::max);
+    let window: Vec<(f64, f64)> = samples
+        .iter()
+        .copied()
+        .filter(|s| s.0 >= t_end - window_ms)
+        .collect();
+    if window.len() < 2 {
+        return 0.0;
+    }
+    let n = window.len() as f64;
+    let t_mean = window.iter().map(|s| s.0).sum::<f64>() / n;
+    let x_mean = window.iter().map(|s| s.1).sum::<f64>() / n;
+    let mut num = 0.0;
+    let mut den = 0.0;
+    for (t, x) in window {
+        num += (t - t_mean) * (x - x_mean);
+        den += (t - t_mean) * (t - t_mean);
+    }
+    if den <= 1e-12 {
+        0.0
+    } else {
+        num / den
+    }
+}
+
+/// Rolling velocity tracker: push `(t_ms, x)` samples, read release
+/// velocity. Fixed capacity (oldest dropped). Portable view-layer helper;
+/// compositor-side gestures use `glaze-touch`.
+#[derive(Debug, Clone)]
+pub struct VelocityTracker {
+    samples: Vec<(f64, f64)>,
+    capacity: usize,
+}
+
+impl VelocityTracker {
+    pub fn new(capacity: usize) -> VelocityTracker {
+        VelocityTracker {
+            samples: Vec::new(),
+            capacity: capacity.max(2),
+        }
+    }
+
+    pub fn push(&mut self, t_ms: f64, x: f64) {
+        self.samples.push((t_ms, x));
+        if self.samples.len() > self.capacity {
+            let excess = self.samples.len() - self.capacity;
+            self.samples.drain(..excess);
+        }
+    }
+
+    pub fn clear(&mut self) {
+        self.samples.clear();
+    }
+
+    /// Least-squares velocity over the trailing `window_ms`.
+    pub fn velocity(&self, window_ms: f64) -> f64 {
+        estimate_velocity(&self.samples, window_ms)
+    }
+
+    pub fn len(&self) -> usize {
+        self.samples.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.samples.is_empty()
+    }
+}
+
 /// Rubber band `f(x) = (1 − 1/(x·c/d + 1))·d`, c = 0.55, `d` = viewport
 /// dimension along the axis. `x` is overscroll distance (≥ 0).
 pub const RUBBER_C: f64 = 0.55;
@@ -412,6 +488,50 @@ mod tests {
         assert_eq!(OPEN.scaled(SNAPPY_SPEED).response, OPEN.response * 0.65);
         assert_eq!(OPEN.scaled(1.0), OPEN);
         assert!((OPEN.omega0() - 2.0 * PI / 0.4).abs() < 1e-12);
+    }
+
+    #[test]
+    fn velocity_estimation_linear() {
+        // perfectly linear 1 px/ms
+        let samples: Vec<(f64, f64)> = (0..10).map(|i| (i as f64 * 10.0, i as f64 * 10.0)).collect();
+        assert!((estimate_velocity(&samples, 1000.0) - 1.0).abs() < 1e-9);
+        // negative slope
+        let samples: Vec<(f64, f64)> = (0..10).map(|i| (i as f64 * 10.0, -i as f64 * 5.0)).collect();
+        assert!((estimate_velocity(&samples, 1000.0) + 0.5).abs() < 1e-9);
+        // stationary → 0
+        let samples: Vec<(f64, f64)> = (0..5).map(|i| (i as f64 * 10.0, 3.0)).collect();
+        assert_eq!(estimate_velocity(&samples, 1000.0), 0.0);
+        // fewer than two samples → 0
+        assert_eq!(estimate_velocity(&[], 100.0), 0.0);
+        assert_eq!(estimate_velocity(&[(1.0, 1.0)], 100.0), 0.0);
+        // zero time spread → 0
+        assert_eq!(estimate_velocity(&[(5.0, 0.0), (5.0, 9.0)], 100.0), 0.0);
+        // trailing window ignores old samples: slope-10 segment then slope-1
+        let mut samples: Vec<(f64, f64)> = (0..5).map(|i| (i as f64 * 10.0, 100.0 * i as f64)).collect();
+        samples.extend((5..10).map(|i| (i as f64 * 10.0, 400.0 + 10.0 * (i - 5) as f64)));
+        let v = estimate_velocity(&samples, 45.0);
+        assert!((v - 1.0).abs() < 1e-9, "got {v}");
+    }
+
+    #[test]
+    fn velocity_tracker_rolling() {
+        let mut t = VelocityTracker::new(4);
+        assert!(t.is_empty());
+        assert_eq!(t.velocity(100.0), 0.0);
+        for i in 0..10 {
+            t.push(i as f64 * 10.0, i as f64 * 10.0);
+        }
+        // capacity 4: only last 4 samples retained, still linear
+        assert_eq!(t.len(), 4);
+        assert!((t.velocity(1000.0) - 1.0).abs() < 1e-9);
+        t.clear();
+        assert!(t.is_empty());
+        assert_eq!(t.velocity(1000.0), 0.0);
+        // capacity floor 2
+        let mut t2 = VelocityTracker::new(0);
+        t2.push(0.0, 0.0);
+        t2.push(10.0, 10.0);
+        assert!((t2.velocity(100.0) - 1.0).abs() < 1e-9);
     }
 
     // helper used in tests
