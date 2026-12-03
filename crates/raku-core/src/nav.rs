@@ -240,6 +240,47 @@ pub fn apply(nav: &mut AppNav, g: Gesture, app_consumed_back: bool) -> Show {
     }
 }
 
+/// Edge-back-aware variant of [`apply`] (design §4.3).
+///
+/// [`Gesture::Back`] is left-edge only. What happens then depends on
+/// `mode`:
+/// - [`edge::EdgeBackMode::App`]: swipe goes to the app; shell does
+///   nothing (no global back intercept) → [`Show::Nothing`];
+/// - [`edge::EdgeBackMode::Key`]: compositor sends `KEY_BACK` via
+///   `zwp_virtual_keyboard_v1`; shell-native stacks still pop via
+///   [`AppNav::back`] when `app_consumed_back` is `false`.
+///
+/// `xdg_toplevel.close`-style shell back for Raku-native apps uses
+/// [`apply`] directly. Returns `(Show, edge::EdgeBackAction)` so the
+/// caller can emit key injection.
+pub fn apply_edge_back(
+    nav: &mut AppNav,
+    g: Gesture,
+    mode: edge::EdgeBackMode,
+    app_consumed_back: bool,
+) -> (Show, Option<edge::EdgeBackAction>) {
+    match g {
+        Gesture::Back => {
+            let action = edge::edge_back_action(mode);
+            match action {
+                // swipe delivered to the app itself
+                edge::EdgeBackAction::PassToApp => (Show::Nothing, Some(action)),
+                // flagged app: compositor injects KEY_BACK; shell pops
+                // native stack when the app didn't consume it
+                edge::EdgeBackAction::SendKeyBack => (
+                    if app_consumed_back {
+                        Show::Nothing
+                    } else {
+                        nav.back(false)
+                    },
+                    Some(action),
+                ),
+            }
+        }
+        other => (apply(nav, other, app_consumed_back), None),
+    }
+}
+
 /// A switcher card swiped up this fast/far closes the app (design 4.2).
 pub fn card_closes(dy: f64, vy: f64, screen_h: f64) -> bool {
     vy < -600.0 || -dy > 0.3 * screen_h
@@ -326,6 +367,27 @@ mod tests {
             release_vy: -900.0,
         };
         assert_eq!(classify(scroll, S), None);
+    }
+
+    #[test]
+    fn edge_back_policy_apply() {
+        use crate::nav::edge::{EdgeBackAction, EdgeBackMode};
+        let mut n = AppNav::new();
+        n.open(AppId::Notes);
+        // default: swipe goes to app; no global back intercept
+        let (show, action) = apply_edge_back(&mut n, Gesture::Back, EdgeBackMode::App, false);
+        assert_eq!(show, Show::Nothing);
+        assert_eq!(action, Some(EdgeBackAction::PassToApp));
+        assert_eq!(n.foreground(), Some(AppId::Notes)); // untouched
+        // X-Glaze-EdgeBack=key: KEY_BACK injected; shell pops when app didn't consume
+        let (show, action) = apply_edge_back(&mut n, Gesture::Back, EdgeBackMode::Key, false);
+        assert_eq!(show, Show::Home);
+        assert_eq!(action, Some(EdgeBackAction::SendKeyBack));
+        // other gestures unaffected
+        n.open(AppId::Notes);
+        let (show, action) = apply_edge_back(&mut n, Gesture::Home, EdgeBackMode::App, false);
+        assert_eq!(action, None);
+        assert_eq!(show, Show::Home);
     }
 
     #[test]
