@@ -757,4 +757,80 @@ mod tests {
         let b = palette_from_rgba(&img, 48, 48, ColorScheme::Dark, true);
         assert_eq!(a, b);
     }
+
+    // ---------- real shipped assets (pure-Rust png, dev-only) ----------
+
+    fn png_to_rgba8(buf: &[u8], ct: png::ColorType, n: usize) -> Vec<u8> {
+        let mut out = Vec::with_capacity(n * 4);
+        match ct {
+            png::ColorType::Rgba => out.extend_from_slice(buf),
+            png::ColorType::Rgb => {
+                for px in buf.as_chunks::<3>().0 {
+                    out.extend_from_slice(&[px[0], px[1], px[2], 255]);
+                }
+            }
+            png::ColorType::Grayscale => {
+                for &g in buf {
+                    out.extend_from_slice(&[g, g, g, 255]);
+                }
+            }
+            png::ColorType::GrayscaleAlpha => {
+                for px in buf.as_chunks::<2>().0 {
+                    out.extend_from_slice(&[px[0], px[0], px[0], px[1]]);
+                }
+            }
+            png::ColorType::Indexed => out.extend_from_slice(buf), // not produced after EXPAND
+        }
+        out
+    }
+
+    fn load_png_rgba(path: &std::path::Path) -> Option<(Vec<u8>, usize, usize)> {
+        let file = std::fs::File::open(path).ok()?;
+        let mut dec = png::Decoder::new(std::io::BufReader::new(file));
+        dec.set_transformations(
+            png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
+        );
+        let mut r = dec.read_info().ok()?;
+        let (w, h) = (r.info().width as usize, r.info().height as usize);
+        let mut buf = vec![0u8; r.output_buffer_size().unwrap_or(w * h * 4)];
+        r.next_frame(&mut buf).ok()?;
+        let (ct, _) = r.output_color_type();
+        Some((png_to_rgba8(&buf, ct, w * h), w, h))
+    }
+
+    #[test]
+    fn dynamic_roles_meet_aa_on_shipped_pngs_plus_200_random() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/mockups/png");
+        let mut tested = 0usize;
+        if dir.is_dir() {
+            let mut entries: Vec<_> = std::fs::read_dir(&dir)
+                .unwrap()
+                .filter_map(|e| e.ok())
+                .map(|e| e.path())
+                .filter(|p| p.extension().is_some_and(|x| x == "png"))
+                .collect();
+            entries.sort();
+            for png_path in entries {
+                let Some((img, w, h)) = load_png_rgba(&png_path) else {
+                    continue;
+                };
+                for scheme in [ColorScheme::Light, ColorScheme::Dark] {
+                    let p = palette_from_rgba(&img, w, h, scheme, true);
+                    check_aa(&p, &png_path.display().to_string());
+                }
+                tested += 1;
+            }
+        }
+        // + 200 random images (deterministic)
+        let mut rng = Rng::new(0x5EED);
+        for i in 0..200 {
+            let img = random_image(32, 32, &mut rng);
+            let p = palette_from_rgba(&img, 32, 32, ColorScheme::Light, true);
+            check_aa(&p, &format!("random{i}"));
+        }
+        assert!(
+            tested >= 1,
+            "expected shipped PNG assets in docs/mockups/png, tested={tested}"
+        );
+    }
 }

@@ -64,14 +64,38 @@ pub struct City {
 }
 
 pub const CITIES: [City; 8] = [
-    City { name: "UTC", offset_min: 0 },
-    City { name: "Madrid (CET)", offset_min: 60 },
-    City { name: "London (GMT)", offset_min: 0 },
-    City { name: "New York (EST)", offset_min: -300 },
-    City { name: "Los Angeles (PST)", offset_min: -480 },
-    City { name: "Tokyo (JST)", offset_min: 540 },
-    City { name: "Sydney (AEST)", offset_min: 600 },
-    City { name: "Kolkata (IST)", offset_min: 330 },
+    City {
+        name: "UTC",
+        offset_min: 0,
+    },
+    City {
+        name: "Madrid (CET)",
+        offset_min: 60,
+    },
+    City {
+        name: "London (GMT)",
+        offset_min: 0,
+    },
+    City {
+        name: "New York (EST)",
+        offset_min: -300,
+    },
+    City {
+        name: "Los Angeles (PST)",
+        offset_min: -480,
+    },
+    City {
+        name: "Tokyo (JST)",
+        offset_min: 540,
+    },
+    City {
+        name: "Sydney (AEST)",
+        offset_min: 600,
+    },
+    City {
+        name: "Kolkata (IST)",
+        offset_min: 330,
+    },
 ];
 
 // ----------------------------------------------------------------- stopwatch
@@ -93,10 +117,7 @@ impl Stopwatch {
     }
 
     pub fn elapsed_ms(&self, now: u64) -> u64 {
-        self.accumulated_ms
-            + self
-                .started_at
-                .map_or(0, |s| now.saturating_sub(s))
+        self.accumulated_ms + self.started_at.map_or(0, |s| now.saturating_sub(s))
     }
 
     pub fn start(&mut self, now: u64) {
@@ -365,7 +386,10 @@ impl AlarmStore {
     }
 
     pub fn add(&mut self, hour: u32, minute: u32, days: u8, label: &str) -> u32 {
-        self.next_id = self.next_id.max(self.alarms.iter().map(|a| a.id).max().unwrap_or(0)) + 1;
+        self.next_id = self
+            .next_id
+            .max(self.alarms.iter().map(|a| a.id).max().unwrap_or(0))
+            + 1;
         let id = self.next_id;
         self.alarms.push(Alarm {
             id,
@@ -375,8 +399,7 @@ impl AlarmStore {
             days: days & 0x7f,
             enabled: true,
         });
-        self.alarms
-            .sort_by_key(|a| (a.hour, a.minute, a.id));
+        self.alarms.sort_by_key(|a| (a.hour, a.minute, a.id));
         id
     }
 
@@ -431,7 +454,10 @@ mod tests {
     #[test]
     fn civil_time() {
         let c = civil(T, 0);
-        assert_eq!((c.year, c.month, c.day, c.hour, c.minute), (2024, 3, 15, 8, 30));
+        assert_eq!(
+            (c.year, c.month, c.day, c.hour, c.minute),
+            (2024, 3, 15, 8, 30)
+        );
         assert_eq!(c.weekday, 4);
         let tokyo = civil(T, 540);
         assert_eq!((tokyo.hour, tokyo.minute), (17, 30));
@@ -440,7 +466,10 @@ mod tests {
         let leap = civil(1_709_164_800, 0); // 2024-02-29
         assert_eq!((leap.month, leap.day), (2, 29));
         let neg = civil(-1, 0);
-        assert_eq!((neg.year, neg.month, neg.day, neg.second), (1969, 12, 31, 59));
+        assert_eq!(
+            (neg.year, neg.month, neg.day, neg.second),
+            (1969, 12, 31, 59)
+        );
     }
 
     #[test]
@@ -499,7 +528,10 @@ mod tests {
         };
         assert_eq!(a.minutes_until(&now, false), Some(22 * 60 + 30));
         a.days = 0b0000_0001; // Mondays only
-        assert_eq!(a.minutes_until(&now, false), Some(3 * 1440 + 7 * 60 - (8 * 60 + 30)));
+        assert_eq!(
+            a.minutes_until(&now, false),
+            Some(3 * 1440 + 7 * 60 - (8 * 60 + 30))
+        );
         a.days = 0b0001_0000; // Fridays: same minute excluded, next week
         a.hour = 8;
         a.minute = 30;

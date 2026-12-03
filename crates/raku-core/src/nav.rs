@@ -36,11 +36,7 @@ impl AppNav {
     }
 
     pub fn foreground(&self) -> Option<AppId> {
-        if self.switcher {
-            None
-        } else {
-            self.foreground
-        }
+        if self.switcher { None } else { self.foreground }
     }
 
     pub fn switcher_open(&self) -> bool {
