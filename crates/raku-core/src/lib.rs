@@ -16,6 +16,7 @@
 //! - [`ember`]    - Ember (island) + Live tasks (GM4).
 //! - [`haptics`]  - haptic event enum.
 //! - [`nav`]      - app stack / switcher / back state machine and gestures.
+//! - [`notify`]   - notifications model + focus modes (GM4).
 //! - [`calc`]     - calculator keypad state machine.
 //! - [`clock`]    - stopwatch, timer, alarms, world clocks, civil time.
 //! - [`desktop`]  - freedesktop desktop-entry parsing + application registry + `Exec` expansion.
@@ -33,6 +34,7 @@ pub mod haptics;
 pub mod layout;
 pub mod motion;
 pub mod nav;
+pub mod notify;
 pub mod sched;
 pub mod shelf;
 pub mod store;
