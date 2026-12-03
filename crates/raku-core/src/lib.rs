@@ -20,6 +20,7 @@
 //! - [`store`]    - atomic JSON persistence helpers, XDG paths.
 
 pub mod apps;
+pub mod bench;
 pub mod calc;
 pub mod clock;
 pub mod dynamic;
