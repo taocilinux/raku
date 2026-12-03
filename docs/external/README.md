@@ -1,6 +1,6 @@
 # External work specifications
 
-Raku is one crate in this repository (`crates/raku-core` + `crates/raku-bench`,
+Raku is a shell in this repository (`crates/raku-core` + `crates/raku-bench` + `apps/raku`,
 standalone; "no dependency on GlazeDE", `docs/design.md` §0 G3). Some work
 named by `docs/design.md` **must happen outside this repository**. Per the
 run rules we do not edit other repositories; instead we write precise specs
@@ -34,6 +34,7 @@ protocols, GM1–GM9 roadmap.
 | `bench.md` | `bench.rs` trace mode, JSONL schema, scenarios, `run-vm.sh`/`ci-gate.sh`, baseline, VM gate | GM1, §6.10, GM9 |
 | `mobile-vm.md` | aarch64 QEMU mobile VM rig, heads, touch, QMP hotplug, M4 rig | GM1, `docs/external/bench.md` |
 | `glaze-shell-v1.md` | `glaze-shell-v1.xml` private protocol | GM0 ADR, GM2+, GM6 |
+| `gm2-launch.md` | GM2 launch: `launch_origin`, `xdg_activation_v1`, splash, shared-element open/close, app PID stability, VM acceptance | GM2 |
 | `adr-00xx-raku-glass.md` | ADR-00xx-raku-glass + Glass family + paper fallback (O1) | GM0, GM6 |
 
 Canonical bench scenario TOMLs shipped **in this repository** at
