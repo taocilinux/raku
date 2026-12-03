@@ -1,0 +1,43 @@
+# External work specifications
+
+Raku is one crate in this repository (`crates/raku-core` + `crates/raku-bench`,
+standalone; "no dependency on GlazeDE", `docs/design.md` §0 G3). Some work
+named by `docs/design.md` **must happen outside this repository**. Per the
+run rules we do not edit other repositories; instead we write precise specs
+here and mark them **external** in `docs/PROGRESS.md`. Nothing in this
+directory is claimed implemented or tested here.
+
+Targets (from `docs/design.md` §7 and `convergence.md` in `glaze`):
+
+- `glaze-compositor` (Smithay) — protocols, frame scheduler, policy, bench
+- `glaze-protocols` — `glaze-shell-v1.xml`
+- `glaze-touch` — new portable crate in `glaze`
+- `glaze-session` — `[shell] handheld`, supervision
+- `glaze-design` — Glass theme family (ADR + paper fallback)
+- `glaze-service` — notifications, `LiveTasks1`, `Widgets1`, `Focus1`
+- TilesDE — consume `glaze-touch`, run as Handheld client (convergence D8/P3)
+- Taoci / GlazeDE — settings portal, `[shell]` selection
+
+Shared references inside `docs/design.md`: §6.5 icon atlas, §6.6 animation,
+§6.7 frame pacing, §6.8 battery, §6.9 memory, §6.10 bench, §7.2/§7.3
+protocols, GM1–GM9 roadmap.
+
+## Specs
+
+| Doc | External item | Needed for |
+|---|---|---|
+| `convergence-p0-p3.md` | convergence **P0** dual-head VM + hotplug, **P1** output roles, **P2** touch, **P3** Handheld policy | GM1 |
+| `glaze-touch.md` | `glaze-touch` crate: recogniser, home bar, velocity, resampler, `synth` | GM1 P2, GM3 |
+| `glaze-session-handheld.md` | `[shell] handheld`, supervision, profile event | GM1 P3, GM2 |
+| `wp-presentation.md` | `wp_presentation` serving + vblank feedback | GM1, §6.7, GM9 |
+| `frame-sched.md` | `frame_sched.rs` deadline scheduling, idle→no render, wakeups | GM1, §6.7/§6.8, GM9 |
+| `bench.md` | `bench.rs` trace mode, JSONL schema, scenarios, `run-vm.sh`/`ci-gate.sh`, baseline, VM gate | GM1, §6.10, GM9 |
+| `mobile-vm.md` | aarch64 QEMU mobile VM rig, heads, touch, QMP hotplug, M4 rig | GM1, `docs/external/bench.md` |
+| `glaze-shell-v1.md` | `glaze-shell-v1.xml` private protocol | GM0 ADR, GM2+, GM6 |
+| `adr-00xx-raku-glass.md` | ADR-00xx-raku-glass + Glass family + paper fallback (O1) | GM0, GM6 |
+
+Canonical bench scenario TOMLs shipped **in this repository** at
+`bench/scenarios/`; `docs/external/bench.md` references them. The in-repo
+summariser/gate is `raku-bench` (`scripts/bench/`); external `summarize.py`
+is unnecessary, but `scripts/bench/run-vm.sh` + `ci-gate.sh` in
+`glaze-compositor` should call `raku-bench`.
