@@ -765,7 +765,7 @@ pub fn icon_rect(cell: Cell, span: Span, metrics: &GridMetrics, screen_w: f64) -
     let size = metrics.icon.min(cell.w).min(cell.h - 16.0).max(1.0);
     // apps (1x1) sit centred; widgets handled by caller
     let cx = cell.x + cell.w / 2.0;
-    let cy = cell.y + metrics.icon / 2.0 + 4.0;
+    let cy = cell.y + metrics.icon / 2.0;
     Rect {
         x: cx - size / 2.0,
         y: cy - size / 2.0,
@@ -1256,6 +1256,7 @@ mod tests {
         );
         assert!((ir.w - 60.0).abs() < 1e-9);
         assert!((ir.x - (24.0 + 85.5 / 2.0 - 30.0)).abs() < 1e-9);
+        assert!((ir.y - 64.0).abs() < 1e-9, "icon top = first_row_y (§11.2)");
         // col 1 starts one cell width right
         let r1 = cell_rect(
             Cell {
