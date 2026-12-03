@@ -8,7 +8,7 @@ then iOS-style polish). Status values: **done**, **in progress**, **blocked**,
 specs live under `docs/external/`. GM status reflects what is verifiable in
 this repository; external items are listed separately and never claimed done.
 
-Current milestone: **GM7** (GM3–GM6 done in-repo; external items tracked per milestone).
+Current milestone: **GM8** (GM3–GM7 done in-repo; external items tracked per milestone).
 
 ## GM0 — Decisions + portable core — done
 
@@ -487,12 +487,60 @@ runs** (marked external).
 - GM0/GM1 externals apply; GM1 `KBD`/`set_material` ordering on one
   connection.
 
-## GM7 — Widgets, Shelf, search, edit — not started
+## GM7 — Widgets, Shelf, search, edit — done
 
-External: `Widgets1` (`glaze-service`), `LiveTasks1`, `xdg_activation_v1`.
-In-repo ready (GM0): layout, Shelf, frecency, edit FSM; GM1-ready search
-merge is `raku-core::shelf`. App shell itself is GM2. Not implemented in
-GM1.
+**In-repo (this run, tested).** GM0 `layout`+`shelf`+`edit` reused +
+new `raku-core::widget`, `raku-core::search`. External contract
+`docs/external/gm7-widgets-shelf-search.md`. Widgets1/server,
+glaze-service search, compositor home persistence runtime external.
+
+- `raku-core::widget`: **`org.taoci.Glaze.Widgets1` model** (external
+  D-Bus); `KindRegistration`; `Timeline` `(unix_ms,fields)` sorted;
+  **`PushTimeline` shell swaps on timestamps, no app wakeups, app
+  stopped** (`current`/`next`); **`RequestRefresh` 1/15min/instance,
+  foreground unlimited**; deep-link `fields["action"]="app:name"` →
+  **`org.freedesktop.Application.ActivateAction`**; sizes/templates
+  (`layout::WidgetSize/Template`); **stacks ≤10, 4pt rail**; smart rot
+  off. **GM7 timeline acceptance in-repo tested.** Built-in sources
+  external. No app code in shell.
+- `raku-core::search`: pull-down; **trigger ≥24** not top-edge; **commit
+  64 / vy>400**; `kbd`; **merge+rank** `Source::{App,SettingsPage,File,
+  Calculator,RecentDocument,Web}`; **no web unless opted in**;
+  **`inline_calc` + `eval_expr`** (`calc`; unit conversion external);
+  **first results ≤50ms T1/100ms VM**; **56pt rows**. `desktop::search`;
+  **`glaze-service::search` external**; `recently-used.xbel`; `localsearch`
+  /tracker3/`plocate`; `glaze-settings`. `glass.regular` GM6.
+- `raku-core::layout` (GM0+GM2+): **folders** 3x3, **reflow first-fit
+  push**, `apply_drop` `DropTarget::{Cell,OnIcon,Folder,Edge}`, folder
+  hover 400/1.15, `create_folder`, **versioned `mobile-home.toml`
+  `MOBILE_HOME_VERSION=1` save/load** `~/.config/glaze/mobile-home.toml`;
+  widget placement. **GM7 acceptance drag-into-folder + persist tested.**
+- `raku-core::shelf` (GM0): categories order + `CategoryTile`
+  first3+mini + `rest`, frecency `launches·e^(−age/7d)`+time-bucket,
+  **Suggestions top4**, **Recently added 14d**, **A–Z `alphabetical`**,
+  **desktop-only greyed not hidden**, trailing Shelf. 
+- `raku-core::edit` (GM0): jiggle FSM; enter **500**/empty **700**/move
+  **>10**; ±1.6° **260** bob0.5 reduced; lifted **1.12**; `reflow`;
+  edge **24/600**; folder **400/1.15**; `selection`; exit; `haptics`.
+  (`motion::REFLOW`,`PAGE`.) `apply_drop`.
+- `motion::REFLOW`/`PAGE`; GM2 `glaze_shell_v1.launch_origin`/
+  `xdg_activation`; GM4 `LiveTasks1`. Unit tested; fmt/clippy/test green.
+
+**External** (not editable here; precise spec
+`docs/external/gm7-widgets-shelf-search.md`; **no claim without a
+run**):
+
+- **`org.taoci.Glaze.Widgets1`** (`glaze-service`); `LiveTasks1` GM4;
+  built-in data sources; `glaze-paper`; `xdg_activation_v1` +
+  `launch_origin` GM2; app PID. Widget `ActivateAction`.
+- **`glaze-service::search`**: settings/files/recent indexes;
+  `localsearch`/tracker3 / `plocate`; `recently-used.xbel`;
+  `glaze-settings`; unit conversion; optional web. **GM7 search ≤100ms
+  VM** + `kbd` + `glass.regular` GM6; `docs/external/bench.md`.
+- Compositor-free GTK transforms + `reflow`/`page` emission
+  (`glaze-touch`); **feedbackd** haptics; glass GM6.
+- **GM7 VM acceptance** (timeline stopped; search≤100; persist after
+  restart; `mobile-vm.md`; `docs/screens/`): external.
 
 ## GM8 — Tablet — not started
 
