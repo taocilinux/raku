@@ -15,6 +15,7 @@
 //! - [`edit`]     - edit-mode (jiggle) state machine.
 //! - [`ember`]    - Ember (island) + Live tasks (GM4).
 //! - [`haptics`]  - haptic event enum.
+//! - [`lock`]     - lock screen model (GM4; ext-session-lock + PAM external).
 //! - [`nav`]      - app stack / switcher / back state machine and gestures.
 //! - [`notify`]   - notifications model + focus modes (GM4).
 //! - [`calc`]     - calculator keypad state machine.
@@ -32,6 +33,7 @@ pub mod edit;
 pub mod ember;
 pub mod haptics;
 pub mod layout;
+pub mod lock;
 pub mod motion;
 pub mod nav;
 pub mod notify;
