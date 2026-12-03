@@ -9,6 +9,8 @@ use serde::{Deserialize, Serialize};
 
 /// Current `mobile-home.toml` schema version.
 pub const MOBILE_HOME_VERSION: u32 = 1;
+/// Hit targets ≥ this many pt even when the visual is 44 (design §1.5).
+pub const MIN_TOUCH_TARGET_PX: f64 = 48.0;
 /// Suggested persistence file name.
 pub const MOBILE_HOME_FILE: &str = "mobile-home.toml";
 
