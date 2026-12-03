@@ -19,6 +19,7 @@
 //! - [`nav`]      - app stack / switcher / back state machine and gestures.
 //! - [`notify`]   - notifications model + focus modes (GM4).
 //! - [`calc`]     - calculator keypad state machine.
+//! - [`deck`]     - Quick deck (control centre) model (GM4).
 //! - [`clock`]    - stopwatch, timer, alarms, world clocks, civil time.
 //! - [`desktop`]  - freedesktop desktop-entry parsing + application registry + `Exec` expansion.
 //! - [`store`]    - atomic JSON persistence helpers, XDG paths.
@@ -27,6 +28,7 @@ pub mod apps;
 pub mod bench;
 pub mod calc;
 pub mod clock;
+pub mod deck;
 pub mod desktop;
 pub mod dynamic;
 pub mod edit;

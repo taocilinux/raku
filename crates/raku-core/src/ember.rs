@@ -168,10 +168,10 @@ impl LiveTask {
         if self.ended {
             return false;
         }
-        if let Some(last) = self.last_update_ms {
-            if now_ms.saturating_sub(last) < UPDATE_MIN_INTERVAL_MS {
-                return false; // rate-limited
-            }
+        if let Some(last) = self.last_update_ms
+            && now_ms.saturating_sub(last) < UPDATE_MIN_INTERVAL_MS
+        {
+            return false; // rate-limited
         }
         merge_fields(&mut self.fields, fields);
         self.last_update_ms = Some(now_ms);

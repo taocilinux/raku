@@ -296,7 +296,7 @@ impl Notifications {
         let mut map: BTreeMap<String, Vec<Notification>> = BTreeMap::new();
         // most recent first overall
         let mut sorted = self.list.clone();
-        sorted.sort_by(|a, b| b.timestamp_ms.cmp(&a.timestamp_ms));
+        sorted.sort_by_key(|n| std::cmp::Reverse(n.timestamp_ms));
         for n in sorted {
             let key = n.app_key().to_string();
             if !order.contains(&key) {
