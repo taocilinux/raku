@@ -43,6 +43,7 @@ pub mod material;
 pub mod motion;
 pub mod nav;
 pub mod notify;
+pub mod power;
 pub mod sched;
 pub mod search;
 pub mod shelf;

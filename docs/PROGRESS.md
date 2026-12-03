@@ -8,7 +8,7 @@ then iOS-style polish). Status values: **done**, **in progress**, **blocked**,
 specs live under `docs/external/`. GM status reflects what is verifiable in
 this repository; external items are listed separately and never claimed done.
 
-Current milestone: **GM9** (GM3–GM8 done in-repo; external items tracked per milestone).
+Current milestone: **GM9** (all milestones GM0–GM9 done in-repo; external tracked per milestone).
 
 ## GM0 — Decisions + portable core — done
 
@@ -584,12 +584,56 @@ external.
   `docs/external/bench.md`, `mobile-vm.md`): external. GM1–GM7
   externals apply. **GM9** 50 dock/undock PID-stable noted.
 
-## GM9 — Device hardening — not started
+## GM9 — Device hardening — done
 
-External: direct scanout, 90/120 Hz, VRR, PSR, `wp_linux_drm_syncobj_v1`,
-`wp_content_type_v1`, battery soak, `ext_idle_notify_v1`,
-`zwp_idle_inhibit_manager_v1`, hardware testing H1/H2a. GM1's
-`raku-bench` gate + external bench spec (`docs/external/bench.md`) are the
-measurement path; `wp_presentation` spec `docs/external/wp-presentation.md`;
-frame policy `docs/external/frame-sched.md`. Portable §6.7 arithmetic
-(`raku-core::sched`, GM1) + external `frame_sched.rs`. GM9 features not implemented in this run.
+**In-repo (this run, tested).** Builds on GM1 `raku-core::sched`
+(`DeadlineScheduler`,`IdleTracker`) + `raku-core::bench`/`raku-bench`
+(`docs/external/bench.md`) + new `raku-core::power` + `material`.
+External contract `docs/external/gm9-device-hardening.md`. **Hardware
+(H1/H2a/Pi5/VM), Smithay 0.7, DRM, wp_*/ext_*, battery, 50-cycle, no
+baseline without a run; external.** GM9 can't close without real runs.
+
+- `raku-core::sched` (GM1 reused): render-deadline `start = next_vblank
+  −(EMA p95 CPU+GPU +1ms)`, `render_start_ns`, `is_missed`,
+  `IdleTracker` no-render-idle, reset, §6.7 §6.8; `raku-bench` §6.10
+  GM1. 
+- `raku-core::power` §6.8 `RenderPolicy::{Idle,ClockOnly,Animating,
+  Video,ScreenOff}`; idle no render/PSR; clock 1min **60x20**;
+  `should_render`, `frame_callbacks` (screen-off 0; occluded ≤1Hz;
+  `xdg suspended`); video `cadence_hz` `VIDEO_CADENCES_HZ`
+  `video_refresh_hz` **VRR mult** else **nearest ≥**; **`wp_content_
+  type_v1` `ContentType::{Video,Game}`**; `Thermal`; **low-power/`warm`
+  cap 60** + `LOW_POWER_DEMOTE_MATERIAL_ONE_TIER` + `LOW_POWER_EMBER_
+  SECONDS_OFF`; **wakeups compositor≤2/s raku≤1/min glaze-service≤2/s
+  500ms**; scanout `SCANOUT_TARGET_FRAC=0.95` + `scanout_fraction` +
+  `ALLOW_*_SCANOUT` + auto-hide 3s; `HOME_INDICATOR`. `material::adjust_
+  tier`, `GpuTier::max_hz`. 
+- `material` §6.1 GPU tier + runtime demotion (GM6); §6.2 damage; §6.3;
+  §6.4; §6.5; §6.7 §6.8 arithmetic tested. `nav` PID-stable (no respawn
+  GM3/GM8); `ember` §6.8; `apps` no-kill. Unit tested; green.
+
+**External** (not editable here; precise spec
+`docs/external/gm9-device-hardening.md` + `frame-sched.md` +
+`wp-presentation.md` + `bench.md` + `mobile-vm.md`; **no claim without a
+run**; hardware):
+
+- **Direct scanout** `DrmCompositor`, `FrameFlags::ALLOW_PRIMARY_PLANE_
+  SCANOUT|ALLOW_OVERLAY_PLANE_SCANOUT` **(verify Smithay 0.7)**;
+  overlay; `linux-dmabuf` v4 scanout; **`wp_linux_drm_syncobj_v1`
+  (verify)**; `wp_content_type_v1`; auto-hide; **`scanout_frames/
+  frames`**; H2a/Pi5; not VM. **GM9 scanout≥95%** external.
+- **90/120 Hz**, **VRR `VRR_ENABLED`**, video cadence, PSR,
+  **`ext-idle-notify-v1`**, **`zwp_idle_inhibit_manager_v1`**, `wp_
+  presentation`, `wp_content_type_v1`, **`wp_linux_drm_syncobj_v1`**,
+  `GL_EXT_disjoint_timer_query`(verify), `frame_sched.rs`, `wp_
+  presentation.rs`, damage/atlas; `power-profiles-daemon`, `iio-
+  sensor-proxy`, UPower. 
+- **Bench** `glaze-compositor --bench`, `frames.jsonl`, `raku-bench`
+  gate/baseline, `ci-gate.sh`, `run-vm.sh`, `mobile-vm`, `idle-60s`
+  + GM9 scenarios; baseline saved on device. 
+- **GM9 acceptance**: **H2a scanout≥95% video; idle wakeups §6.8;
+  1 h screen-on idle battery measured + recorded; 50 dock/undock
+  cycles PID-stable Raku**; hardware H1/H2a; **not verifiable in this
+  repository.** GM1/GM6/GM8 externals apply.
+
+**ALL in-repo milestones GM0–GM9 done; remaining work is external.**
