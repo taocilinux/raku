@@ -1,0 +1,6 @@
+# design 6.10 scenario; consumed by glaze-compositor bench.rs + raku-bench.
+name = "kbd-type"
+description = "100 keys with key balloon on"
+actions = 100
+track = "kbd-type"
+balloon = true

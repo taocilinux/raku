@@ -1,0 +1,5 @@
+# design 6.10 scenario; consumed by glaze-compositor bench.rs + raku-bench.
+name = "rotate"
+description = "10 rotations"
+actions = 10
+track = "rotate"

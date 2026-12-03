@@ -1,0 +1,11 @@
+[package]
+name = "raku-bench"
+description = "Frame-time gate CLI for Raku bench runs (raku-core::bench, design 6.10)."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+raku-core = { path = "../raku-core" }
+serde = "1"
+serde_json = "1"

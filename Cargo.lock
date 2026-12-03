@@ -135,6 +135,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "raku-bench"
+version = "0.1.0"
+dependencies = [
+ "raku-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "raku-core"
 version = "0.1.0"
 dependencies = [

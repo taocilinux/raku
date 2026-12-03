@@ -1,0 +1,5 @@
+# design 6.10 scenario; consumed by glaze-compositor bench.rs + raku-bench.
+name = "home-flick"
+description = "20 page flicks on the home grid"
+actions = 20
+track = "home-flick"

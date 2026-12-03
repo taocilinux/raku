@@ -1,0 +1,4 @@
+# design 6.10 scenario; consumed by glaze-compositor bench.rs + raku-bench.
+name = "switcher-scrub"
+description = "Continuous app-switcher scrub"
+track = "switcher-scrub"

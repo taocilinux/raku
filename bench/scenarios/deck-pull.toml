@@ -1,0 +1,4 @@
+# design 6.10 scenario; consumed by glaze-compositor bench.rs + raku-bench.
+name = "deck-pull"
+description = "Quick deck pull open + close"
+track = "deck-pull"

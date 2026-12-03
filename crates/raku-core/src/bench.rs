@@ -586,6 +586,7 @@ pub fn reduce_runs(scenario: &str, runs: &[Summary]) -> Summary {
 
 /// Gate outcome class (design §6.10 CLI semantics).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
 pub enum GateExit {
     /// All checks pass. Exit 0.
     Pass,

@@ -1,0 +1,5 @@
+# design 6.10 scenario; consumed by glaze-compositor bench.rs + raku-bench.
+name = "search-type"
+description = "40 keys typed into search"
+actions = 40
+track = "search-type"
