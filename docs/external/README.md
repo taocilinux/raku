@@ -38,6 +38,7 @@ protocols, GM1–GM9 roadmap.
 | `gm5-keyboard.md` | GM5 keyboard: `apps/glaze-keys` + `glaze-keys-core`, `zwp_text_input_v3`/`zwp_input_method_v2`/`zwp_virtual_keyboard_v1`, `glaze-predict`, geometry, hit, prediction, cursor, kbd-type ≤30 ms | GM5 |
 | `gm4-system-surfaces.md` | GM4 system surfaces: `ext-session-lock-v1` + `raku --lock`, PAM/fprintd, PIN pad + shake, wake ≤100 ms; notifications `org.freedesktop.Notifications` + centre + Focus1; Quick deck modules + backends; `org.taoci.Glaze.LiveTasks1` Ember; VM acceptance | GM4 |
 | `gm3-navigation.md` | GM3 navigation: home-bar recogniser parity, `glaze_shell_v1.gesture`, compositor switcher + `xdg_toplevel.close` 5 s grace/no SIGKILL, rotation (400 ms/250 ms/`rotate`, PID-stable), edge-back policy (`X-Glaze-EdgeBack=key`, `KEY_BACK`, no global back), VM acceptance | GM3 |
+| `gm8-tablet.md` | GM8: `TabletPolicy`, split/slide-over/floating, dock drag, profile=desktop pad page, PID-stable, tablet grids | GM8 |
 | `gm7-widgets-shelf-search.md` | GM7: `org.taoci.Glaze.Widgets1`, timelines/refresh/deep-link, Shelf, pull-down search merge + ≤100ms, edit/jiggle + persistence | GM7 |
 | `gm6-materials.md` | GM6 materials: `set_material`, kawase pipeline, Glass tiers, paper fallback, O1, GPU T0-T3 + microbench + demotion, vibrancy, cached blur, damage, scanout, dynamic-colour portal | GM6 |
 | `adr-00xx-raku-glass.md` | ADR-00xx-raku-glass + Glass family + paper fallback (O1) | GM0, GM6 |

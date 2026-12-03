@@ -8,7 +8,7 @@ then iOS-style polish). Status values: **done**, **in progress**, **blocked**,
 specs live under `docs/external/`. GM status reflects what is verifiable in
 this repository; external items are listed separately and never claimed done.
 
-Current milestone: **GM8** (GM3–GM7 done in-repo; external items tracked per milestone).
+Current milestone: **GM9** (GM3–GM8 done in-repo; external items tracked per milestone).
 
 ## GM0 — Decisions + portable core — done
 
@@ -542,11 +542,47 @@ run**):
 - **GM7 VM acceptance** (timeline stopped; search≤100; persist after
   restart; `mobile-vm.md`; `docs/screens/`): external.
 
-## GM8 — Tablet — not started
+## GM8 — Tablet — done
 
-External: `TabletPolicy`, split/slide-over/floating in `glaze-compositor`,
-dock drag entry. `raku-core::layout` already emits tablet grids (GM0).
-Not implemented in GM1.
+**In-repo (this run, tested).** Portable `raku-core::tablet`; `layout`
+tablet grids (GM0). External contract `docs/external/gm8-tablet.md`.
+`glaze-compositor` `TabletPolicy`/`glaze-wm`, `glaze-dock`, `profile`,
+`glaze-session`, `iio-sensor-proxy`, `SW_*`, `ext-foreign-toplevel`
+external.
+
+- `TabletPolicy` short side **≥600 pt** (`TABLET_MIN_SHORT_SIDE_PX`;
+  `is_tablet`; `layout::DeviceClass::Tablet{Portrait,Landscape}`).
+- **Split** `SplitRatio::{Half,Third67,TwoThirds33}` **50/50**,
+  **33/67**, **67/33** landscape / **50/50** portrait; `Split::rects`;
+  **divider 10pt + 4x36 grip**; **snap spring (0.3,1.0)**
+  (`SPLIT_SPRING`); **dragging past 15% closes side**
+  (`CLOSE_SIDE_FRAC`, `SplitSnap::CloseLeft/Right`); **GM8
+  two-foot-split-67/33-via-divider-drag shape tested**; `glaze-wm`
+  `tiled_*` external. **PIDs stable.**
+- **Slide-over** `SlideOver` `Left`/`Right`; **375pt**; **12pt inset**;
+  own mini home bar; **off-edge stash + 4pt tab**; stash/restore tested.
+- **Floating** `FloatingStage`; **≤4**; corner resize **32pt**;
+  **min 320x320**; `glass.regular` GM6; `glaze-wm` stacking.
+- **Entry** `entry_zone`; dock drag; **left/right 25% split**, **centre
+  float**, **edge slide-over**; `···`. 
+- `profile(name)` `handheld|tablet|desktop|docked`; `profile=desktop`
+  → **pad page**; **§7.2 docked/undocked home unchanged, PID-stable**
+  external; **keyboard+trackpad → Desktop profile** external.
+- `layout` tablet 6x5/8x4 + dock; `motion::ROTATE`; `nav::rotation`.
+  Unit tested; fmt/clippy/test green.
+
+**External** (not editable here; precise spec
+`docs/external/gm8-tablet.md`; **no claim without a run**):
+
+- **`glaze-compositor policy/tablet.rs` `TabletPolicy`**; `glaze-wm`
+  tiling `tiled_*` + stacking; `WindowPolicy`; Handheld off-path.
+- **`glaze-dock`** (D2) + `profile=desktop`; **`glaze-touch`** tablet +
+  `SW_TABLET_MODE`/`SW_DOCK`/`SW_LID`; **`ext-foreign-toplevel-list_v1`**;
+  `glaze-session`; **`iio-sensor-proxy`** + output transform (GM3);
+  `glass.regular` GM6; pad page; keyboard/trackpad Desktop.
+- **GM8 VM acceptance** (1280x800; 67/33 divider; slide-over; PIDs;
+  `docs/external/bench.md`, `mobile-vm.md`): external. GM1–GM7
+  externals apply. **GM9** 50 dock/undock PID-stable noted.
 
 ## GM9 — Device hardening — not started
 
