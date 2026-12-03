@@ -35,6 +35,8 @@ struct ShellState {
     current_page: usize,
     /// pages per current render
     page_count: usize,
+    /// GM3 navigation: app stack / switcher / back (`raku-core::nav`).
+    nav: raku_core::nav::AppNav,
 }
 
 /// Run the shell (blocking).
@@ -82,6 +84,7 @@ fn build_ui(app: &Application) {
         metrics,
         current_page: 0,
         page_count: 1,
+        nav: raku_core::nav::AppNav::new(),
     }));
 
     // ---- root ---------------------------------------------------------
@@ -208,6 +211,57 @@ fn build_ui(app: &Application) {
             render();
         });
         scrolled.add_controller(drag);
+    }
+
+    // ---- GM3 home-bar recogniser (design §4.1) ----------------------
+    // Portable `raku_core::nav::HomeBar`; recognises Home / Switcher /
+    // quick switch / cancel on the consumed bottom 24pt band. Gesture
+    // *emission* to `glaze_shell_v1.gesture` + compositor-drawn switcher
+    // are external (`docs/external/gm3-navigation.md`); here we apply the
+    // decision to `raku_core::nav::AppNav`.
+    {
+        let homebar = Rc::new(RefCell::new(raku_core::nav::HomeBar::new(w, h)));
+        let drag = GestureDrag::new();
+        let state = state.clone();
+        drag.connect_drag_begin({
+            let state = state.clone();
+            let homebar = homebar.clone();
+            move |_, x, y| {
+                let ctx = {
+                    let st = state.borrow();
+                    raku_core::nav::Context {
+                        from_home: st.nav.foreground().is_none() && !st.nav.switcher_open(),
+                        from_shelf: st.current_page >= st.page_count,
+                    }
+                };
+                homebar.borrow_mut().on_down(now_ms(), x, y, ctx);
+            }
+        });
+        drag.connect_drag_update({
+            let homebar = homebar.clone();
+            move |g, dx, dy| {
+                // GestureDrag reports offset from drag start; absolute = start + offset.
+                let (sx, sy) = g.start_point().unwrap_or((0.0, 0.0));
+                homebar.borrow_mut().on_move(now_ms(), sx + dx, sy + dy);
+            }
+        });
+        drag.connect_drag_end({
+            let state = state.clone();
+            let homebar = homebar.clone();
+            move |g, dx, dy| {
+                let (sx, sy) = g.start_point().unwrap_or((0.0, 0.0));
+                let ev = homebar.borrow_mut().on_up(now_ms(), sx + dx, sy + dy);
+                if let raku_core::nav::HomeBarEvent::Released(r) = ev
+                    && let Some(gesture) = r.gesture
+                {
+                    let mut st = state.borrow_mut();
+                    // app-consumed back is a per-app callback in production;
+                    // shell-owned apps pass `false`.
+                    let _ = raku_core::nav::apply(&mut st.nav, gesture, false);
+                }
+            }
+        });
+        root.add_controller(drag);
     }
 
     // render once mapped, and again after first allocation
