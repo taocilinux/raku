@@ -15,6 +15,7 @@
 //! - [`edit`]     - edit-mode (jiggle) state machine.
 //! - [`ember`]    - Ember (island) + Live tasks (GM4).
 //! - [`haptics`]  - haptic event enum.
+//! - [`kbd`]      - on-screen keyboard portable core, `glaze-keys` (GM5).
 //! - [`lock`]     - lock screen model (GM4; ext-session-lock + PAM external).
 //! - [`nav`]      - app stack / switcher / back state machine and gestures.
 //! - [`notify`]   - notifications model + focus modes (GM4).
@@ -34,6 +35,7 @@ pub mod dynamic;
 pub mod edit;
 pub mod ember;
 pub mod haptics;
+pub mod kbd;
 pub mod layout;
 pub mod lock;
 pub mod motion;
