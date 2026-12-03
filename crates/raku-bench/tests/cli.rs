@@ -11,7 +11,8 @@ struct Tmp(std::path::PathBuf);
 
 impl Tmp {
     fn new(name: &str) -> Tmp {
-        let dir = std::env::temp_dir().join(format!("raku-bench-test-{}-{name}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("raku-bench-test-{}-{name}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         Tmp(dir)
     }
@@ -52,7 +53,16 @@ fn scenarios_lists_all_eight() {
     let out = bin().arg("scenarios").output().unwrap();
     assert!(out.status.success(), "{}", combined(out.clone()));
     let stdout = String::from_utf8_lossy(&out.stdout);
-    for name in ["home-flick", "open-close", "switcher-scrub", "deck-pull", "search-type", "kbd-type", "rotate", "idle-60s"] {
+    for name in [
+        "home-flick",
+        "open-close",
+        "switcher-scrub",
+        "deck-pull",
+        "search-type",
+        "kbd-type",
+        "rotate",
+        "idle-60s",
+    ] {
         assert!(stdout.contains(name), "missing {name} in {stdout}");
     }
 }
@@ -62,7 +72,13 @@ fn summarize_single_scenario_json() {
     let tmp = Tmp::new("summarize");
     let file = tmp.path("frames.jsonl");
     write_frames(&file, "rotate", 10, 4.0);
-    let out = bin().arg("summarize").arg(&file).arg("--scenario").arg("rotate").output().unwrap();
+    let out = bin()
+        .arg("summarize")
+        .arg(&file)
+        .arg("--scenario")
+        .arg("rotate")
+        .output()
+        .unwrap();
     assert!(out.status.success(), "{}", combined(out.clone()));
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("\"scenario\": \"rotate\""), "{stdout}");
@@ -95,10 +111,24 @@ fn gate_pass_and_fail_codes() {
     write_frames(&good, "rotate", 10, 4.0);
     write_frames(&bad, "rotate", 10, 40.0);
 
-    let out = bin().arg("gate").arg("--runs").arg(&good).arg("--scenario").arg("rotate").output().unwrap();
+    let out = bin()
+        .arg("gate")
+        .arg("--runs")
+        .arg(&good)
+        .arg("--scenario")
+        .arg("rotate")
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(0), "{}", combined(out.clone()));
 
-    let out = bin().arg("gate").arg("--runs").arg(&bad).arg("--scenario").arg("rotate").output().unwrap();
+    let out = bin()
+        .arg("gate")
+        .arg("--runs")
+        .arg(&bad)
+        .arg("--scenario")
+        .arg("rotate")
+        .output()
+        .unwrap();
     assert_eq!(out.status.code(), Some(1), "{}", combined(out.clone()));
     assert!(combined(out).contains("p95-over-budget"));
 }
@@ -176,7 +206,11 @@ fn baseline_save_then_gate_regression() {
 fn scenario_check_accepts_canonical_toml() {
     let tmp = Tmp::new("scenario");
     let file = tmp.path("rotate.toml");
-    std::fs::write(&file, "name = \"rotate\"\ndescription = \"10 rotations\"\nactions = 10\n").unwrap();
+    std::fs::write(
+        &file,
+        "name = \"rotate\"\ndescription = \"10 rotations\"\nactions = 10\n",
+    )
+    .unwrap();
     let out = bin().arg("scenario-check").arg(&file).output().unwrap();
     assert!(out.status.success(), "{}", combined(out.clone()));
     assert!(combined(out).contains("\"name\": \"rotate\""));
@@ -190,9 +224,19 @@ fn canonical_scenario_files_all_validate() {
         let path = entry.unwrap().path();
         if path.extension().is_some_and(|e| e == "toml") {
             let out = bin().arg("scenario-check").arg(&path).output().unwrap();
-            assert!(out.status.success(), "{}: {}", path.display(), combined(out));
+            assert!(
+                out.status.success(),
+                "{}: {}",
+                path.display(),
+                combined(out)
+            );
             count += 1;
         }
     }
-    assert_eq!(count, 8, "expected 8 canonical scenarios in {}", dir.display());
+    assert_eq!(
+        count,
+        8,
+        "expected 8 canonical scenarios in {}",
+        dir.display()
+    );
 }

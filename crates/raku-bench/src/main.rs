@@ -19,8 +19,8 @@
 use std::process::ExitCode;
 
 use raku_core::bench::{
-    self, Baseline, BenchError, FrameRecord, GateVerdict, Scenario, ScenarioFile, Summary,
-    DEFAULT_TOLERANCE,
+    self, Baseline, BenchError, DEFAULT_TOLERANCE, FrameRecord, GateVerdict, Scenario,
+    ScenarioFile, Summary,
 };
 
 const USAGE: &str = "raku-bench <command> [args]
@@ -46,17 +46,25 @@ struct CliError {
 
 impl CliError {
     fn usage(msg: impl Into<String>) -> CliError {
-        CliError { code: EX_USAGE, msg: msg.into() }
+        CliError {
+            code: EX_USAGE,
+            msg: msg.into(),
+        }
     }
 
     fn data(msg: impl Into<String>) -> CliError {
-        CliError { code: EX_DATAERR, msg: msg.into() }
+        CliError {
+            code: EX_DATAERR,
+            msg: msg.into(),
+        }
     }
 }
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    if args.iter().any(|a| a == "--help" || a == "-h") && args.first().map(String::as_str) != Some("help") {
+    if args.iter().any(|a| a == "--help" || a == "-h")
+        && args.first().map(String::as_str) != Some("help")
+    {
         println!("{USAGE}");
         return ExitCode::SUCCESS;
     }
@@ -73,7 +81,9 @@ fn main() -> ExitCode {
 }
 
 fn run(args: &[String]) -> Result<u8, CliError> {
-    let Some(cmd) = args.first() else { return Err(CliError::usage("no command")) };
+    let Some(cmd) = args.first() else {
+        return Err(CliError::usage("no command"));
+    };
     let rest = &args[1..];
     match cmd.as_str() {
         "summarize" => cmd_summarize(rest),
@@ -99,8 +109,16 @@ struct Args {
     repeated: Vec<(String, String)>, // repeatable --key value
 }
 
-fn parse_args(args: &[String], value_flags: &[&str], repeated_flags: &[&str]) -> Result<Args, CliError> {
-    let mut out = Args { positional: Vec::new(), flags: Vec::new(), repeated: Vec::new() };
+fn parse_args(
+    args: &[String],
+    value_flags: &[&str],
+    repeated_flags: &[&str],
+) -> Result<Args, CliError> {
+    let mut out = Args {
+        positional: Vec::new(),
+        flags: Vec::new(),
+        repeated: Vec::new(),
+    };
     let mut i = 0;
     while i < args.len() {
         let a = &args[i];
@@ -114,7 +132,9 @@ fn parse_args(args: &[String], value_flags: &[&str], repeated_flags: &[&str]) ->
                     Some(v) => v,
                     None => {
                         i += 1;
-                        args.get(i).cloned().ok_or_else(|| CliError::usage(format!("--{name} needs a value")))?
+                        args.get(i)
+                            .cloned()
+                            .ok_or_else(|| CliError::usage(format!("--{name} needs a value")))?
                     }
                 };
                 if repeated_flags.contains(&name.as_str()) {
@@ -135,24 +155,37 @@ fn parse_args(args: &[String], value_flags: &[&str], repeated_flags: &[&str]) ->
 
 impl Args {
     fn get(&self, name: &str) -> Option<&str> {
-        self.flags.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+        self.flags
+            .iter()
+            .find(|(n, _)| n == name)
+            .map(|(_, v)| v.as_str())
     }
 
     fn all(&self, name: &str) -> Vec<&str> {
-        self.repeated.iter().filter(|(n, _)| n == name).map(|(_, v)| v.as_str()).collect()
+        self.repeated
+            .iter()
+            .filter(|(n, _)| n == name)
+            .map(|(_, v)| v.as_str())
+            .collect()
     }
 
     fn f64(&self, name: &str) -> Result<Option<f64>, CliError> {
         match self.get(name) {
             None => Ok(None),
-            Some(v) => v.parse::<f64>().map(Some).map_err(|_| CliError::usage(format!("--{name}: not a number: {v}"))),
+            Some(v) => v
+                .parse::<f64>()
+                .map(Some)
+                .map_err(|_| CliError::usage(format!("--{name}: not a number: {v}"))),
         }
     }
 
     fn u64(&self, name: &str) -> Result<Option<u64>, CliError> {
         match self.get(name) {
             None => Ok(None),
-            Some(v) => v.parse::<u64>().map(Some).map_err(|_| CliError::usage(format!("--{name}: not an integer: {v}"))),
+            Some(v) => v
+                .parse::<u64>()
+                .map(Some)
+                .map_err(|_| CliError::usage(format!("--{name}: not an integer: {v}"))),
         }
     }
 }
@@ -162,7 +195,8 @@ impl Args {
 // ---------------------------------------------------------------------------
 
 fn read_frames(path: &str) -> Result<Vec<FrameRecord>, CliError> {
-    let text = std::fs::read_to_string(path).map_err(|e| CliError::data(format!("read {path}: {e}")))?;
+    let text =
+        std::fs::read_to_string(path).map_err(|e| CliError::data(format!("read {path}: {e}")))?;
     bench::parse_frames_jsonl(&text).map_err(|e| CliError::data(format!("{path}: {e}")))
 }
 
@@ -197,7 +231,9 @@ fn bench_err(path: &str, e: BenchError) -> CliError {
 
 fn cmd_summarize(args: &[String]) -> Result<u8, CliError> {
     let a = parse_args(args, &["scenario", "wakeups"], &[])?;
-    let Some(file) = a.positional.first() else { return Err(CliError::usage("summarize: FILE required")) };
+    let Some(file) = a.positional.first() else {
+        return Err(CliError::usage("summarize: FILE required"));
+    };
     let frames = read_frames(file)?;
     let wakeups = a.u64("wakeups")?;
 
@@ -208,8 +244,10 @@ fn cmd_summarize(args: &[String]) -> Result<u8, CliError> {
             print_json(&s)?;
         }
         None => {
-            let mut list: Vec<Summary> =
-                bench::scenarios_in(&frames).iter().map(|n| bench::summarize(n, &frames)).collect();
+            let mut list: Vec<Summary> = bench::scenarios_in(&frames)
+                .iter()
+                .map(|n| bench::summarize(n, &frames))
+                .collect();
             if let Some(w) = wakeups {
                 // wakeups are per-window; attach to every scenario summary
                 for s in &mut list {
@@ -257,8 +295,15 @@ fn cmd_baseline(args: &[String]) -> Result<u8, CliError> {
     if args.first().map(String::as_str) != Some("save") {
         return Err(CliError::usage("baseline: expected `baseline save ...`"));
     }
-    let a = parse_args(&args[1..], &["device", "tolerance", "unix-ns", "out"], &["runs"])?;
-    let device = a.get("device").ok_or_else(|| CliError::usage("baseline save: --device required"))?.to_string();
+    let a = parse_args(
+        &args[1..],
+        &["device", "tolerance", "unix-ns", "out"],
+        &["runs"],
+    )?;
+    let device = a
+        .get("device")
+        .ok_or_else(|| CliError::usage("baseline save: --device required"))?
+        .to_string();
     let runs_arg = a.all("runs");
     if runs_arg.is_empty() {
         return Err(CliError::usage("baseline save: --runs required"));
@@ -268,13 +313,20 @@ fn cmd_baseline(args: &[String]) -> Result<u8, CliError> {
     let unix_ns = a.u64("unix-ns")?.unwrap_or(0);
 
     let baseline = Baseline::from_runs(&device, unix_ns, &runs, tolerance);
-    let json = baseline.to_json().map_err(|e| CliError::data(e.to_string()))?;
+    let json = baseline
+        .to_json()
+        .map_err(|e| CliError::data(e.to_string()))?;
     match a.get("out") {
         Some(path) => {
-            if let Some(parent) = std::path::Path::new(path).parent().filter(|p| !p.as_os_str().is_empty()) {
-                std::fs::create_dir_all(parent).map_err(|e| CliError::data(format!("mkdir {}: {e}", parent.display())))?;
+            if let Some(parent) = std::path::Path::new(path)
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+            {
+                std::fs::create_dir_all(parent)
+                    .map_err(|e| CliError::data(format!("mkdir {}: {e}", parent.display())))?;
             }
-            std::fs::write(path, format!("{json}\n")).map_err(|e| CliError::data(format!("write {path}: {e}")))?;
+            std::fs::write(path, format!("{json}\n"))
+                .map_err(|e| CliError::data(format!("write {path}: {e}")))?;
             eprintln!("wrote {path}");
         }
         None => println!("{json}"),
@@ -289,7 +341,9 @@ fn cmd_scenarios(args: &[String]) -> Result<u8, CliError> {
     // or scenario files found on disk
     if let Some(dir) = a.get("dir") {
         let mut found = Vec::new();
-        for entry in std::fs::read_dir(dir).map_err(|e| CliError::data(format!("read_dir {dir}: {e}")))? {
+        for entry in
+            std::fs::read_dir(dir).map_err(|e| CliError::data(format!("read_dir {dir}: {e}")))?
+        {
             let entry = entry.map_err(|e| CliError::data(e.to_string()))?;
             let path = entry.path();
             if path.extension().is_some_and(|e| e == "toml")
@@ -307,7 +361,9 @@ fn cmd_scenarios(args: &[String]) -> Result<u8, CliError> {
 
 fn cmd_scenario_check(args: &[String]) -> Result<u8, CliError> {
     let a = parse_args(args, &[], &[])?;
-    let Some(file) = a.positional.first() else { return Err(CliError::usage("scenario-check: FILE.toml required")) };
+    let Some(file) = a.positional.first() else {
+        return Err(CliError::usage("scenario-check: FILE.toml required"));
+    };
     let text = read_text(file)?;
     let parsed = ScenarioFile::parse(&text).map_err(|e| bench_err(file, e))?;
     print_json(&parsed)?;

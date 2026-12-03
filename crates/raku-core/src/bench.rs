@@ -205,8 +205,9 @@ pub struct ScenarioFile {
 impl ScenarioFile {
     /// Parse and validate a scenario TOML document.
     pub fn parse(text: &str) -> Result<ScenarioFile, BenchError> {
-        let file: ScenarioFile =
-            toml::from_str(text).map_err(|e| BenchError::Toml { message: e.to_string() })?;
+        let file: ScenarioFile = toml::from_str(text).map_err(|e| BenchError::Toml {
+            message: e.to_string(),
+        })?;
         file.validate()?;
         Ok(file)
     }
@@ -219,24 +220,32 @@ impl ScenarioFile {
     /// Validate: name is a known scenario; numeric sanity.
     pub fn validate(&self) -> Result<(), BenchError> {
         if self.scenario().is_none() {
-            return Err(BenchError::UnknownScenario { name: self.name.clone() });
+            return Err(BenchError::UnknownScenario {
+                name: self.name.clone(),
+            });
         }
         Ok(())
     }
 
     /// Resolved action count (override or design default).
     pub fn resolved_actions(&self) -> u64 {
-        self.actions.or_else(|| self.scenario().map(Scenario::default_actions)).unwrap_or(0)
+        self.actions
+            .or_else(|| self.scenario().map(Scenario::default_actions))
+            .unwrap_or(0)
     }
 
     /// Resolved app count.
     pub fn resolved_apps(&self) -> u64 {
-        self.apps.or_else(|| self.scenario().map(Scenario::default_apps)).unwrap_or(0)
+        self.apps
+            .or_else(|| self.scenario().map(Scenario::default_apps))
+            .unwrap_or(0)
     }
 
     /// Resolved duration, seconds.
     pub fn resolved_duration_s(&self) -> u64 {
-        self.duration_s.or_else(|| self.scenario().map(Scenario::default_duration_s)).unwrap_or(0)
+        self.duration_s
+            .or_else(|| self.scenario().map(Scenario::default_duration_s))
+            .unwrap_or(0)
     }
 }
 
@@ -318,7 +327,9 @@ impl std::error::Error for BenchError {}
 
 impl From<std::io::Error> for BenchError {
     fn from(e: std::io::Error) -> Self {
-        BenchError::Io { message: e.to_string() }
+        BenchError::Io {
+            message: e.to_string(),
+        }
     }
 }
 
@@ -331,8 +342,10 @@ pub fn parse_frames_jsonl(text: &str) -> Result<Vec<FrameRecord>, BenchError> {
         if line.is_empty() {
             continue;
         }
-        let rec: FrameRecord = serde_json::from_str(line)
-            .map_err(|e| BenchError::Json { line: i + 1, message: e.to_string() })?;
+        let rec: FrameRecord = serde_json::from_str(line).map_err(|e| BenchError::Json {
+            line: i + 1,
+            message: e.to_string(),
+        })?;
         out.push(rec);
     }
     Ok(out)
@@ -363,7 +376,11 @@ pub fn median(values: &[f64]) -> f64 {
     }
     v.sort_by(f64::total_cmp);
     let n = v.len();
-    if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 }
+    if n % 2 == 1 {
+        v[n / 2]
+    } else {
+        (v[n / 2 - 1] + v[n / 2]) / 2.0
+    }
 }
 
 /// Per-scenario percentiles, jank, stall, … (see module docs for definitions).
@@ -408,8 +425,10 @@ pub struct Summary {
 /// scenario` or `scene == scenario:minute-tick`, sorted by `seq`.
 pub fn summarize(scenario: &str, records: &[FrameRecord]) -> Summary {
     let tick_scene = format!("{scenario}{MINUTE_TICK_SCENE_SUFFIX}");
-    let mut filtered: Vec<&FrameRecord> =
-        records.iter().filter(|r| r.scene == scenario || r.scene == tick_scene).collect();
+    let mut filtered: Vec<&FrameRecord> = records
+        .iter()
+        .filter(|r| r.scene == scenario || r.scene == tick_scene)
+        .collect();
     filtered.sort_by_key(|r| r.seq);
 
     let frames = filtered.len() as u64;
@@ -427,7 +446,11 @@ pub fn summarize(scenario: &str, records: &[FrameRecord]) -> Summary {
         .fold(0.0_f64, f64::max);
 
     // idle-60s: scene start = earliest render start in scenario.
-    let scene_start = filtered.iter().map(|r| r.render_start_ns).min().unwrap_or(0);
+    let scene_start = filtered
+        .iter()
+        .map(|r| r.render_start_ns)
+        .min()
+        .unwrap_or(0);
     let mut after_settle_frames = 0u64;
     let mut minute_ticks = 0u64;
     for r in &filtered {
@@ -449,13 +472,25 @@ pub fn summarize(scenario: &str, records: &[FrameRecord]) -> Summary {
         p95_ms: percentile(&render_ms, 95.0),
         p99_ms: percentile(&render_ms, 99.0),
         max_ms: render_ms.iter().copied().fold(0.0_f64, f64::max),
-        jank: if frames == 0 { 0.0 } else { missed as f64 / frames as f64 },
+        jank: if frames == 0 {
+            0.0
+        } else {
+            missed as f64 / frames as f64
+        },
         longest_stall_ms,
-        scanout_fraction: if frames == 0 { 0.0 } else { scanout as f64 / frames as f64 },
+        scanout_fraction: if frames == 0 {
+            0.0
+        } else {
+            scanout as f64 / frames as f64
+        },
         damage_px_total,
         after_settle_frames,
         minute_ticks,
-        idle_zero_frames: if is_idle { Some(after_settle_frames == 0) } else { None },
+        idle_zero_frames: if is_idle {
+            Some(after_settle_frames == 0)
+        } else {
+            None
+        },
         wakeups: None,
     }
 }
@@ -465,7 +500,10 @@ pub fn summarize(scenario: &str, records: &[FrameRecord]) -> Summary {
 pub fn scenarios_in(records: &[FrameRecord]) -> Vec<String> {
     let mut set = BTreeSet::new();
     for r in records {
-        let name = r.scene.strip_suffix(MINUTE_TICK_SCENE_SUFFIX).unwrap_or(&r.scene);
+        let name = r
+            .scene
+            .strip_suffix(MINUTE_TICK_SCENE_SUFFIX)
+            .unwrap_or(&r.scene);
         if !name.is_empty() {
             set.insert(name.to_string());
         }
@@ -521,8 +559,7 @@ impl Baseline {
         }
         let mut scenarios = BTreeMap::new();
         for name in names {
-            let per_run: Vec<Summary> =
-                runs.iter().map(|r| summarize(&name, r)).collect();
+            let per_run: Vec<Summary> = runs.iter().map(|r| summarize(&name, r)).collect();
             scenarios.insert(name.clone(), reduce_runs(&name, &per_run));
         }
         Baseline {
@@ -535,12 +572,18 @@ impl Baseline {
 
     /// Parse a baseline JSON document.
     pub fn parse(text: &str) -> Result<Baseline, BenchError> {
-        serde_json::from_str(text).map_err(|e| BenchError::Json { line: 0, message: e.to_string() })
+        serde_json::from_str(text).map_err(|e| BenchError::Json {
+            line: 0,
+            message: e.to_string(),
+        })
     }
 
     /// Serialize pretty JSON.
     pub fn to_json(&self) -> Result<String, BenchError> {
-        serde_json::to_string_pretty(self).map_err(|e| BenchError::Json { line: 0, message: e.to_string() })
+        serde_json::to_string_pretty(self).map_err(|e| BenchError::Json {
+            line: 0,
+            message: e.to_string(),
+        })
     }
 }
 
@@ -555,8 +598,16 @@ pub fn reduce_runs(scenario: &str, runs: &[Summary]) -> Summary {
     let missed = med(&|s| s.missed as f64).round() as u64;
     let p95_ms = median_of_p95(runs);
     let idle_zero = if scenario == Scenario::Idle60s.name() {
-        let votes: Vec<f64> =
-            runs.iter().map(|s| if s.idle_zero_frames == Some(true) { 1.0 } else { 0.0 }).collect();
+        let votes: Vec<f64> = runs
+            .iter()
+            .map(|s| {
+                if s.idle_zero_frames == Some(true) {
+                    1.0
+                } else {
+                    0.0
+                }
+            })
+            .collect();
         Some(median(&votes) >= 0.5)
     } else {
         None
@@ -612,13 +663,29 @@ impl GateExit {
 #[serde(tag = "kind", rename_all = "kebab-case")]
 pub enum GateFailure {
     /// Interactive scenario median p95 over [`FRAME_P95_BUDGET_MS`].
-    P95OverBudget { scenario: String, p95_ms: f64, budget_ms: f64 },
+    P95OverBudget {
+        scenario: String,
+        p95_ms: f64,
+        budget_ms: f64,
+    },
     /// Jank over [`JANK_MAX_FRACTION`].
-    JankOverBudget { scenario: String, jank: f64, budget: f64 },
+    JankOverBudget {
+        scenario: String,
+        jank: f64,
+        budget: f64,
+    },
     /// `idle-60s` rendered frames after settle (not counting minute ticks).
-    IdleRendersFrames { scenario: String, after_settle_frames: u64 },
+    IdleRendersFrames {
+        scenario: String,
+        after_settle_frames: u64,
+    },
     /// p95 regression vs baseline beyond tolerance.
-    P95Regression { scenario: String, current_ms: f64, baseline_ms: f64, tolerance: f64 },
+    P95Regression {
+        scenario: String,
+        current_ms: f64,
+        baseline_ms: f64,
+        tolerance: f64,
+    },
     /// Scenario in baseline (or filter) missing from current runs.
     ScenarioMissing { scenario: String },
     /// Key-press → preedit p95 over [`KBD_KEY_TO_PREEDIT_BUDGET_MS`].
@@ -688,7 +755,8 @@ pub fn check_gate(input: &GateInput<'_>) -> GateVerdict {
         };
     }
 
-    let wanted = |name: &str| input.scenarios.is_empty() || input.scenarios.iter().any(|s| s == name);
+    let wanted =
+        |name: &str| input.scenarios.is_empty() || input.scenarios.iter().any(|s| s == name);
 
     let mut failures = Vec::new();
     let mut scenarios: BTreeMap<String, Summary> = BTreeMap::new();
@@ -730,9 +798,13 @@ pub fn check_gate(input: &GateInput<'_>) -> GateVerdict {
             input.scenarios.to_vec()
         };
         for name in names {
-            let Some(reference) = base.scenarios.get(&name) else { continue };
+            let Some(reference) = base.scenarios.get(&name) else {
+                continue;
+            };
             match scenarios.get(&name) {
-                None => failures.push(GateFailure::ScenarioMissing { scenario: name.clone() }),
+                None => failures.push(GateFailure::ScenarioMissing {
+                    scenario: name.clone(),
+                }),
                 Some(cur) => {
                     let limit = reference.p95_ms * (1.0 + tolerance);
                     if cur.p95_ms > limit {
@@ -750,8 +822,15 @@ pub fn check_gate(input: &GateInput<'_>) -> GateVerdict {
 
     // explicitly requested scenarios must exist in current runs
     for name in input.scenarios {
-        if wanted(name) && !scenarios.contains_key(name) && !failures.iter().any(|f| matches!(f, GateFailure::ScenarioMissing { scenario } if scenario == name)) {
-            failures.push(GateFailure::ScenarioMissing { scenario: name.clone() });
+        if wanted(name)
+            && !scenarios.contains_key(name)
+            && !failures
+                .iter()
+                .any(|f| matches!(f, GateFailure::ScenarioMissing { scenario } if scenario == name))
+        {
+            failures.push(GateFailure::ScenarioMissing {
+                scenario: name.clone(),
+            });
         }
     }
 
@@ -792,7 +871,12 @@ pub fn check_gate_runs(
     let current: Vec<Summary> = names
         .into_iter()
         .filter(|n| scenario_filter.is_empty() || scenario_filter.contains(n))
-        .map(|name| reduce_runs(&name, &runs.iter().map(|r| summarize(&name, r)).collect::<Vec<_>>()))
+        .map(|name| {
+            reduce_runs(
+                &name,
+                &runs.iter().map(|r| summarize(&name, r)).collect::<Vec<_>>(),
+            )
+        })
         .collect();
     check_gate(&GateInput {
         current: &current,
@@ -812,7 +896,13 @@ pub fn check_gate_runs(
 mod tests {
     use super::*;
 
-    fn rec(scene: &str, seq: u64, render_start_ns: u64, cpu_ms: f64, presented_ns: u64) -> FrameRecord {
+    fn rec(
+        scene: &str,
+        seq: u64,
+        render_start_ns: u64,
+        cpu_ms: f64,
+        presented_ns: u64,
+    ) -> FrameRecord {
         FrameRecord {
             seq,
             scene: scene.to_string(),
@@ -870,7 +960,11 @@ mod tests {
         assert_eq!(Scenario::KbdType.default_actions(), 100);
         assert_eq!(Scenario::Rotate.default_actions(), 10);
         assert_eq!(Scenario::Idle60s.default_duration_s(), 60);
-        assert!(Scenario::ALL.iter().all(|s| s.is_interactive() == (*s != Scenario::Idle60s)));
+        assert!(
+            Scenario::ALL
+                .iter()
+                .all(|s| s.is_interactive() == (*s != Scenario::Idle60s))
+        );
     }
 
     #[test]
@@ -900,7 +994,10 @@ balloon = true
 
     #[test]
     fn vm_head_constants_match_design() {
-        assert_eq!((VM_HEAD_WIDTH_PX, VM_HEAD_HEIGHT_PX, VM_HEAD_SCALE), (828, 1792, 2));
+        assert_eq!(
+            (VM_HEAD_WIDTH_PX, VM_HEAD_HEIGHT_PX, VM_HEAD_SCALE),
+            (828, 1792, 2)
+        );
         // → 414x896 pt logical
         assert_eq!(VM_HEAD_WIDTH_PX / VM_HEAD_SCALE, 414);
         assert_eq!(VM_HEAD_HEIGHT_PX / VM_HEAD_SCALE, 896);
@@ -978,7 +1075,11 @@ balloon = true
         assert_eq!(s.scanout_fraction, 0.05);
         assert!(s.idle_zero_frames.is_none());
         // ~one frame pitch stalls; nothing over two pitches
-        assert!(s.longest_stall_ms >= 16.0 && s.longest_stall_ms < 17.0, "stall {}", s.longest_stall_ms);
+        assert!(
+            s.longest_stall_ms >= 16.0 && s.longest_stall_ms < 17.0,
+            "stall {}",
+            s.longest_stall_ms
+        );
     }
 
     #[test]
@@ -1009,7 +1110,10 @@ balloon = true
         let mut v = scenario_frames("rotate", 2, 4.0);
         v.push(rec("rotate:minute-tick", 2, 0, 1.0, 0));
         v.push(rec("home-flick", 0, 0, 1.0, 0));
-        assert_eq!(scenarios_in(&v), vec!["home-flick".to_string(), "rotate".to_string()]);
+        assert_eq!(
+            scenarios_in(&v),
+            vec!["home-flick".to_string(), "rotate".to_string()]
+        );
     }
 
     // -- idle-60s -----------------------------------------------------------
@@ -1029,7 +1133,16 @@ balloon = true
         frames.push(rec("idle-60s", 0, 0, 4.0, 8_000_000));
         // minute tick at t=60s (scene suffix form)
         let tick_scene = Scenario::Idle60s.minute_tick_scene();
-        frames.push(FrameRecord { damage_px: 1200, ..rec(&tick_scene, 1, MINUTE_TICK_NS, 1.0, MINUTE_TICK_NS + 8_000_000) });
+        frames.push(FrameRecord {
+            damage_px: 1200,
+            ..rec(
+                &tick_scene,
+                1,
+                MINUTE_TICK_NS,
+                1.0,
+                MINUTE_TICK_NS + 8_000_000,
+            )
+        });
         let s = summarize("idle-60s", &frames);
         assert_eq!(s.frames, 2);
         assert_eq!(s.after_settle_frames, 0, "first 1 s + minute tick allowed");
@@ -1043,7 +1156,10 @@ balloon = true
         // otherwise "idle-60s renders 0 frames" is violated
         let frames = vec![
             rec("idle-60s", 0, 0, 4.0, 8_000_000),
-            FrameRecord { damage_px: CLOCK_DAMAGE_PX_MAX, ..rec("idle-60s", 1, MINUTE_TICK_NS, 1.0, MINUTE_TICK_NS) },
+            FrameRecord {
+                damage_px: CLOCK_DAMAGE_PX_MAX,
+                ..rec("idle-60s", 1, MINUTE_TICK_NS, 1.0, MINUTE_TICK_NS)
+            },
         ];
         let s = summarize("idle-60s", &frames);
         assert_eq!(s.after_settle_frames, 1);
@@ -1065,7 +1181,10 @@ balloon = true
 
     #[test]
     fn median_of_p95_three_runs() {
-        let mk = |p95: f64| Summary { p95_ms: p95, ..Default::default() };
+        let mk = |p95: f64| Summary {
+            p95_ms: p95,
+            ..Default::default()
+        };
         assert_eq!(median_of_p95(&[mk(10.0), mk(30.0), mk(20.0)]), 20.0);
         assert_eq!(median_of_p95(&[mk(10.0), mk(30.0)]), 20.0);
         assert_eq!(median_of_p95(&[]), 0.0);
@@ -1090,8 +1209,17 @@ balloon = true
 
     #[test]
     fn reduce_runs_idle_vote() {
-        let idle_ok = Summary { scenario: "idle-60s".into(), idle_zero_frames: Some(true), ..Default::default() };
-        let idle_bad = Summary { scenario: "idle-60s".into(), idle_zero_frames: Some(false), after_settle_frames: 1, ..Default::default() };
+        let idle_ok = Summary {
+            scenario: "idle-60s".into(),
+            idle_zero_frames: Some(true),
+            ..Default::default()
+        };
+        let idle_bad = Summary {
+            scenario: "idle-60s".into(),
+            idle_zero_frames: Some(false),
+            after_settle_frames: 1,
+            ..Default::default()
+        };
         let r = reduce_runs("idle-60s", &[idle_ok.clone(), idle_ok.clone(), idle_bad]);
         assert_eq!(r.idle_zero_frames, Some(true)); // 2/3 vote
     }
@@ -1099,7 +1227,10 @@ balloon = true
     // -- gate ---------------------------------------------------------------
 
     fn gate_input(current: &[Summary]) -> GateInput<'_> {
-        GateInput { current, ..Default::default() }
+        GateInput {
+            current,
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -1113,21 +1244,41 @@ balloon = true
 
     #[test]
     fn gate_p95_over_budget() {
-        let v = check_gate(&gate_input(&[Summary { scenario: "rotate".into(), p95_ms: 20.0, frames: 10, ..Default::default() }]));
+        let v = check_gate(&gate_input(&[Summary {
+            scenario: "rotate".into(),
+            p95_ms: 20.0,
+            frames: 10,
+            ..Default::default()
+        }]));
         assert!(!v.pass);
         assert_eq!(v.exit.code(), 1);
-        assert!(matches!(&v.failures[0], GateFailure::P95OverBudget { scenario, .. } if scenario == "rotate"));
+        assert!(
+            matches!(&v.failures[0], GateFailure::P95OverBudget { scenario, .. } if scenario == "rotate")
+        );
     }
 
     #[test]
     fn gate_budget_boundary_inclusive() {
-        let v = check_gate(&gate_input(&[Summary { scenario: "rotate".into(), p95_ms: FRAME_P95_BUDGET_MS, jank: JANK_MAX_FRACTION, frames: 10, ..Default::default() }]));
+        let v = check_gate(&gate_input(&[Summary {
+            scenario: "rotate".into(),
+            p95_ms: FRAME_P95_BUDGET_MS,
+            jank: JANK_MAX_FRACTION,
+            frames: 10,
+            ..Default::default()
+        }]));
         assert!(v.pass, "{v:?}");
     }
 
     #[test]
     fn gate_jank_over_budget() {
-        let v = check_gate(&gate_input(&[Summary { scenario: "rotate".into(), p95_ms: 4.0, jank: 0.06, frames: 10, missed: 1, ..Default::default() }]));
+        let v = check_gate(&gate_input(&[Summary {
+            scenario: "rotate".into(),
+            p95_ms: 4.0,
+            jank: 0.06,
+            frames: 10,
+            missed: 1,
+            ..Default::default()
+        }]));
         assert!(matches!(&v.failures[0], GateFailure::JankOverBudget { .. }));
     }
 
@@ -1140,15 +1291,26 @@ balloon = true
             idle_zero_frames: Some(false),
             ..Default::default()
         }]));
-        assert!(matches!(&v.failures[0], GateFailure::IdleRendersFrames { .. }));
+        assert!(matches!(
+            &v.failures[0],
+            GateFailure::IdleRendersFrames { .. }
+        ));
         // idle scenario is not p95/jank gated
-        assert!(!v.failures.iter().any(|f| matches!(f, GateFailure::P95OverBudget { .. })));
+        assert!(
+            !v.failures
+                .iter()
+                .any(|f| matches!(f, GateFailure::P95OverBudget { .. }))
+        );
     }
 
     #[test]
     fn gate_noisy_host_short_circuits() {
         let v = check_gate(&GateInput {
-            current: &[Summary { scenario: "rotate".into(), p95_ms: 999.0, ..Default::default() }],
+            current: &[Summary {
+                scenario: "rotate".into(),
+                p95_ms: 999.0,
+                ..Default::default()
+            }],
             host_load: Some(2.5),
             ..Default::default()
         });
@@ -1156,30 +1318,56 @@ balloon = true
         assert_eq!(v.exit.code(), 2);
         assert!(v.failures.is_empty());
         // boundary: exactly 2 is not noisy
-        let v = check_gate(&GateInput { current: &[], host_load: Some(NOISY_HOST_LOAD_AVG), ..Default::default() });
+        let v = check_gate(&GateInput {
+            current: &[],
+            host_load: Some(NOISY_HOST_LOAD_AVG),
+            ..Default::default()
+        });
         assert!(v.pass);
     }
 
     #[test]
     fn gate_regression_vs_baseline() {
-        let baseline = Baseline::from_runs("vm-llvmpipe", 0, &[scenario_frames("rotate", 10, 10.0)], DEFAULT_TOLERANCE);
+        let baseline = Baseline::from_runs(
+            "vm-llvmpipe",
+            0,
+            &[scenario_frames("rotate", 10, 10.0)],
+            DEFAULT_TOLERANCE,
+        );
         // current p95 11.5 ≤ 10*1.1 → pass
         let ok = check_gate(&GateInput {
-            current: &[Summary { scenario: "rotate".into(), p95_ms: 11.0, frames: 10, ..Default::default() }],
+            current: &[Summary {
+                scenario: "rotate".into(),
+                p95_ms: 11.0,
+                frames: 10,
+                ..Default::default()
+            }],
             baseline: Some(&baseline),
             ..Default::default()
         });
         assert!(ok.pass, "{ok:?}");
         // current p95 12 > 11 → regression (also under 16.6 budget!)
         let bad = check_gate(&GateInput {
-            current: &[Summary { scenario: "rotate".into(), p95_ms: 12.0, frames: 10, ..Default::default() }],
+            current: &[Summary {
+                scenario: "rotate".into(),
+                p95_ms: 12.0,
+                frames: 10,
+                ..Default::default()
+            }],
             baseline: Some(&baseline),
             ..Default::default()
         });
-        assert!(matches!(&bad.failures[0], GateFailure::P95Regression { scenario, .. } if scenario == "rotate"));
+        assert!(
+            matches!(&bad.failures[0], GateFailure::P95Regression { scenario, .. } if scenario == "rotate")
+        );
         // custom tolerance
         let lenient = check_gate(&GateInput {
-            current: &[Summary { scenario: "rotate".into(), p95_ms: 12.0, frames: 10, ..Default::default() }],
+            current: &[Summary {
+                scenario: "rotate".into(),
+                p95_ms: 12.0,
+                frames: 10,
+                ..Default::default()
+            }],
             baseline: Some(&baseline),
             tolerance: Some(0.25),
             ..Default::default()
@@ -1189,39 +1377,86 @@ balloon = true
 
     #[test]
     fn gate_scenario_missing() {
-        let baseline = Baseline::from_runs("vm-llvmpipe", 0, &[scenario_frames("rotate", 10, 4.0)], DEFAULT_TOLERANCE);
-        let v = check_gate(&GateInput { current: &[], baseline: Some(&baseline), ..Default::default() });
-        assert!(matches!(&v.failures[0], GateFailure::ScenarioMissing { scenario } if scenario == "rotate"));
+        let baseline = Baseline::from_runs(
+            "vm-llvmpipe",
+            0,
+            &[scenario_frames("rotate", 10, 4.0)],
+            DEFAULT_TOLERANCE,
+        );
+        let v = check_gate(&GateInput {
+            current: &[],
+            baseline: Some(&baseline),
+            ..Default::default()
+        });
+        assert!(
+            matches!(&v.failures[0], GateFailure::ScenarioMissing { scenario } if scenario == "rotate")
+        );
     }
 
     #[test]
     fn gate_scenario_filter() {
         let current = vec![
-            Summary { scenario: "rotate".into(), p95_ms: 99.0, ..Default::default() },
-            Summary { scenario: "home-flick".into(), p95_ms: 4.0, ..Default::default() },
+            Summary {
+                scenario: "rotate".into(),
+                p95_ms: 99.0,
+                ..Default::default()
+            },
+            Summary {
+                scenario: "home-flick".into(),
+                p95_ms: 4.0,
+                ..Default::default()
+            },
         ];
         let filter = vec!["home-flick".to_string()];
-        let v = check_gate(&GateInput { current: &current, scenarios: &filter, ..Default::default() });
+        let v = check_gate(&GateInput {
+            current: &current,
+            scenarios: &filter,
+            ..Default::default()
+        });
         assert!(v.pass, "{v:?}");
         assert!(v.scenarios.contains_key("home-flick") && !v.scenarios.contains_key("rotate"));
         // requested but absent → missing
         let filter = vec!["nope".to_string()];
-        let v = check_gate(&GateInput { current: &current, scenarios: &filter, ..Default::default() });
-        assert!(matches!(&v.failures[0], GateFailure::ScenarioMissing { .. }));
+        let v = check_gate(&GateInput {
+            current: &current,
+            scenarios: &filter,
+            ..Default::default()
+        });
+        assert!(matches!(
+            &v.failures[0],
+            GateFailure::ScenarioMissing { .. }
+        ));
     }
 
     #[test]
     fn gate_kbd_preedit_budget() {
-        assert!(kbd_preedit_within_budget(&[10.0, 20.0, 29.0], KBD_KEY_TO_PREEDIT_BUDGET_MS));
-        assert!(!kbd_preedit_within_budget(&[10.0, 20.0, 31.0], KBD_KEY_TO_PREEDIT_BUDGET_MS));
-        let v = check_gate(&GateInput { current: &[], kbd_preedit_p95_ms: Some(45.0), ..Default::default() });
-        assert!(matches!(&v.failures[0], GateFailure::KbdPreeditOverBudget { .. }));
+        assert!(kbd_preedit_within_budget(
+            &[10.0, 20.0, 29.0],
+            KBD_KEY_TO_PREEDIT_BUDGET_MS
+        ));
+        assert!(!kbd_preedit_within_budget(
+            &[10.0, 20.0, 31.0],
+            KBD_KEY_TO_PREEDIT_BUDGET_MS
+        ));
+        let v = check_gate(&GateInput {
+            current: &[],
+            kbd_preedit_p95_ms: Some(45.0),
+            ..Default::default()
+        });
+        assert!(matches!(
+            &v.failures[0],
+            GateFailure::KbdPreeditOverBudget { .. }
+        ));
     }
 
     #[test]
     fn gate_runs_three_run_median() {
         // three runs p95 = 4, 40, 4 → median 4 passes; order-independent
-        let runs = vec![scenario_frames("rotate", 10, 4.0), scenario_frames("rotate", 10, 40.0), scenario_frames("rotate", 10, 4.0)];
+        let runs = vec![
+            scenario_frames("rotate", 10, 4.0),
+            scenario_frames("rotate", 10, 40.0),
+            scenario_frames("rotate", 10, 4.0),
+        ];
         let v = check_gate_runs(&runs, None, None, None, None, &[]);
         assert!(v.pass, "{v:?}");
         assert_eq!(v.scenarios["rotate"].p95_ms, 4.0);
