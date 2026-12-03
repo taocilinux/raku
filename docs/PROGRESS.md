@@ -638,4 +638,14 @@ run**; hardware):
 
 **ALL in-repo milestones GM0–GM9 done; remaining work is external.**
 
+Core-apps note (honest scope): milestone coverage is complete; per-app
+**native pages** beyond home + system surfaces are not individually
+claimed. `raku-core::apps` built-ins (`AppId::ALL`, `AppKind::Native`)
+resolve at launch; **Clock + Calculator** have portable logic
+(`clock`,`calc`, tested) and native models are in `raku-core`
+(lock/notify/deck/ember/kbd…); Phone/Messages/Browser/Files/Camera/
+Photos/Weather/Notes either launch external Taoci apps or their backends
+are external (`docs/external/`, no claim without a run). GTK app shell
+(`apps/raku`, `gtk`, compile-verified only, no GTK4 here) renders home.
+
 ALL MILESTONES DONE
