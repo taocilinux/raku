@@ -335,7 +335,7 @@ milestone (GTK `gtk` feature already off-by-default; no GTK4 here).
 - `raku-core::haptics` (GM0) reused; **feedbackd + Taoci `taoci.json`
   external** (§5.2).
 - `nav::homebar` (GM3) reused for swipe-up unlock; `motion` springs
-  reused (`SHAKE`, `EMBER`, `SHEET`, `Light`…). `motion::EMBER` = (0.45,0.76).
+  reused (`lock::SHAKE_SPRING`, `motion::EMBER`, `motion::SHEET`, `haptics::Light`…). `motion::EMBER` = (0.45,0.76).
 - Unit test for every piece; `cargo fmt --all -- --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`,
   `cargo test --workspace` green.
