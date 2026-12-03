@@ -32,8 +32,6 @@ struct ShellState {
     layout: Layout,
     registry: Vec<AppEntry>,
     metrics: GridMetrics,
-    home_path: PathBuf,
-    palette: Palette,
     current_page: usize,
     /// pages per current render
     page_count: usize,
@@ -66,8 +64,6 @@ fn build_ui(app: &Application) {
     install_css(&window);
 
     // ---- state --------------------------------------------------------
-    let scheme = ColorScheme::Light; // paper tier; dynamic colour is GM6
-    let palette = Palette::glass(scheme);
     let home_path = home_path();
     let registry = scan_apps();
     let (w, h) = (390.0_f64, 844.0_f64);
@@ -84,8 +80,6 @@ fn build_ui(app: &Application) {
         layout,
         registry,
         metrics,
-        home_path,
-        palette,
         current_page: 0,
         page_count: 1,
     }));
@@ -164,8 +158,9 @@ fn build_ui(app: &Application) {
                 adj.set_value((base - dx).clamp(0.0, upper));
             }
         });
+        let scrolled_end = scrolled.clone();
         drag.connect_drag_end(move |_, _, _| {
-            let width = scrolled.width().max(1) as f64;
+            let width = scrolled_end.width().max(1) as f64;
             let page_w = adj.page_size().max(width);
             let cur = adj.value();
             let start_page = (cur / page_w).round() as usize;
@@ -274,7 +269,7 @@ fn item_widget(
         match &item.item.kind {
             ItemKind::App => {
                 let id = &item.item.id;
-                if let Some(app) = apps::AppId::from_id(id) {
+                if let Some(app) = AppId::from_id(id) {
                     (app.name().to_string(), app.icon_name().to_string())
                 } else if let Some(e) = st.registry.iter().find(|e| e.id == *id) {
                     (
@@ -395,12 +390,9 @@ fn launch_app(state: &Rc<RefCell<ShellState>>, id: &str, _origin: &Button) {
         let st = state.borrow();
         apps::launch(id, &st.registry)
     };
-    match outcome {
-        apps::LaunchOutcome::Builtin(app) => {
-            // Native pages land in GM4+; record MRU in caller. Nothing to spawn.
-            let _ = app;
-        }
-        _ => {}
+    if let apps::LaunchOutcome::Builtin(app) = outcome {
+        // Native pages land in GM4+; record MRU in caller. Nothing to spawn.
+        let _ = app;
     }
 }
 
@@ -431,10 +423,7 @@ fn render_dock(state: &Rc<RefCell<ShellState>>, dock: &GtkBox) {
 // ------------------------------------------------------------------ misc
 
 fn seed_layout(metrics: &GridMetrics, registry: &[AppEntry]) -> Layout {
-    let mut ids: Vec<String> = apps::AppId::ALL
-        .iter()
-        .map(|a| a.id().to_string())
-        .collect();
+    let mut ids: Vec<String> = AppId::ALL.iter().map(|a| a.id().to_string()).collect();
     for e in registry {
         if !ids.contains(&e.id) {
             ids.push(e.id.clone());
@@ -482,7 +471,7 @@ fn install_css(window: &ApplicationWindow) {
         accent_soft = palette.accent_soft.to_hex(),
     );
     let provider = CssProvider::new();
-    provider.load_from_string(&css);
+    provider.load_from_data(&css);
     if let Some(display) = gdk::Display::default() {
         gtk4::style_context_add_provider_for_display(
             &display,

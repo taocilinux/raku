@@ -124,7 +124,8 @@ In-repo (this run, tested):
   shell app; `apps/raku` name per `docs/design.md` §7.1. Cargo feature
   **`gtk`, off by default** — this host has no `gtk4` /
   `gtk4-layer-shell-0` pkg-config entries (checked); workspace still
-  builds/tests. `--features gtk` builds the shell on a GTK4 host.
+  builds/tests. `--features gtk` builds the shell on a GTK4 host
+  (cached bindings; system libs needed for link/run; see above).
 - `apps/raku::gtk_app` (feature `gtk`): layer-shell **background** home
   surface, paper tier (`raku-core::theme::Palette::glass`, CSS),
   **home grid** + **pages** (kinetic manual 1:1 drag + portable snap,
@@ -132,8 +133,11 @@ In-repo (this run, tested):
   preview + popover, persisted `Layout`), icon rendering (theme icons +
   plates), search pill, **launch** (`raku_core::apps::launch`; external
   `glaze_shell_v1.launch_origin` + `xdg_activation_v1` hook documented
-  external, not wired — no compositor here). **Not compile-verified on
-  this host** (no GTK4); portable logic is in `raku-core`.
+  external, not wired — no compositor here). **Compile-verified** with
+  `cargo check`/`clippy -D warnings` against cached `gtk4` 0.11.5 +
+  `gtk4-layer-shell` 0.8.1 using stub pkg-config files (this host has no
+  system GTK4); **not linked or run** (no GTK4 libraries / Wayland here);
+  portable logic is in `raku-core`.
 - `raku-core::desktop` (GM2 portable logic, unit tested): freedesktop
   **desktop-entry** parsing (`[Desktop Entry]`, locale `Name[xx]`,
   escapes, `;` lists, unknown keys, `X-Glaze-*`, `X-Glaze-SplashColor`,
