@@ -8,7 +8,7 @@ then iOS-style polish). Status values: **done**, **in progress**, **blocked**,
 specs live under `docs/external/`. GM status reflects what is verifiable in
 this repository; external items are listed separately and never claimed done.
 
-Current milestone: **GM5** (GM3 + GM4 done in-repo; external items tracked per milestone).
+Current milestone: **GM6** (GM3–GM5 done in-repo; external items tracked per milestone).
 
 ## GM0 — Decisions + portable core — done
 
@@ -368,13 +368,65 @@ them cannot be verified in this repository; **no claim without a run**):
   `nmcli`; `LiveTasks1.Start` 0 wakeups; `docs/external/bench.md`,
   `mobile-vm.md`; evidence `docs/screens/`): external.
 
-## GM5 — Keyboard — not started
+## GM5 — Keyboard — done
 
-External: `glaze-keys` (`apps/glaze-keys` in `glaze`),
-`glaze-keys-core`, `zwp_text_input_v3` / `zwp_input_method_v2` /
-`zwp_virtual_keyboard_v1`, key→preedit ≤ 30 ms (GM1's `KBD_PREEDIT_BUDGET_MS`
-and `raku-bench` check are ready; producer is external). Not implemented in
-GM1.
+**In-repo (this run, tested).** Portable `raku-core::kbd`, GTK-free;
+`glaze-keys-core` reference. External contract
+`docs/external/gm5-keyboard.md`. Keyboard app `apps/glaze-keys`,
+input-method protocols, `glaze-predict`, `kbd-type` producer external.
+
+- **Geometry** §4.6 + §11.4 normative: reference 390 scales; total keys
+  area **244**; predictive **44**; gap **10**; key **36**; row pitch
+  **46**; bottom **16**; home band **34**; sheet **278**; landscape
+  **172**; key width `(W−2·4−9·6)/10≈32.8`; gap **6**; edge **4**;
+  radius **8**; row2 centred; shift/backspace **52.2**; `123` **52.2**;
+  emoji **40**; return **80**; `kbd` **(0.38,1.0)**; `glass.thick`.
+  (`key_width`, `row2_offset`, consts.)
+- **Balloon**: touch-down; **1.4x** width; **56** tall; **4** above;
+  **32/36 600**; hide **80 ms** after up; edge shift; **long-press 350
+  ms** accent strip (CLDR exemplar slide). `Balloon`.
+- **Space-bar cursor mode**: long-press **300 ms**; fade **0.2**;
+  **1 char / 12 pt** horiz; **1 line / 24 pt** vert; **arrow keys** via
+  `zwp_virtual_keyboard_v1`; `CursorMode`, `ArrowKey` (`KEY_LEFT/RIGHT/
+  UP/DOWN`). **GM5 space-bar cursor moves 5 chars in-repo tested.**
+- **Prediction**: **3 slots middle=best**; **word after 3 letters**
+  (`PREDICT_MIN_PREFIX=3`); `NgramModel` unigram + **bigram** + **user
+  n-grams**; `surrounding_text` model; **autocorrect on space/punct**;
+  **one backspace reverts** (`Autocorrect::revert`); **disabled
+  password/PIN/`sensitive_data`** (`ContentPurpose`, `prediction_allowed`);
+  `preedit` model. **GM5 password no predictions in-repo tested.**
+- **Layouts** `LayoutKind::{Us,Numeric,Phone,Email,Url,Emoji}` keyed by
+  `ContentPurpose`; `us` QWERTY + numeric + phone + email + url;
+  **XKB external**. **Emoji 7x4 40pt** model external CLDR/font.
+- **Hit model**: `hit_test_adjusted`; **+30 % growth** toward
+  high-probability keys (`HIT_GROWTH_MAX`); visual fixed.
+- **Key→preedit ≤ 30 ms** `KBD_PREEDIT_BUDGET_MS=30` reuses GM1
+  `bench::KBD_KEY_TO_PREEDIT_BUDGET_MS` + `kbd_preedit_within_budget`;
+  `motion::KBD`. **kbd-type ≤30 producer external.**
+- `haptics` `keyboard-key-pressed`; silent off. Unit tested;
+  `cargo fmt/clippy/test` green.
+
+**External** (not editable here; precise spec
+`docs/external/gm5-keyboard.md`; GM5 acceptance items requiring them
+cannot be verified in this repository; **no claim without a run**):
+
+- **`apps/glaze-keys`** (`glaze`; GTK4 layer-shell OSK; `wayland-client`;
+  `zwp_input_method_v2`; **`glaze-keys-core`**; squeekboard fallback
+  convergence D7; `glaze-session` supervision; `glass.thick` GM6).
+- **`zwp_text_input_v3`, `zwp_input_method_v2` (+popup),
+  `zwp_virtual_keyboard_v1`** serving (`glaze-compositor`, GM5; §7.3;
+  arrow keys + `KEY_BACK`; `set_preedit_string`; `surrounding_text`;
+  `content_purpose`/`content_hint`).
+- **`glaze-predict`**: Hunspell + n-gram + `~/.local/share/glaze/keys`
+  (local only, clearable); mmapped; CLDR exemplars; emoji
+  `fonts-noto-color-emoji`; XKB.
+- **kbd-type key→preedit ≤30 ms** producer + `kbd-type` scenario;
+  `docs/external/bench.md`, `mobile-vm.md`.
+- **GM5 VM acceptance** (GTK4-entry "hello world" synthetic taps;
+  prediction after 3; space-cursor 5; password none; `kbd-type`≤30;
+  evidence `docs/screens/`): external.
+- `glass.*` GM6; `KBD` app-resize spring producer external. GM1–GM4
+  externals apply. **feedbackd** `keyboard-key-pressed` external.
 
 ## GM6 — Materials — not started
 
