@@ -56,6 +56,10 @@ impl CliError {
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.iter().any(|a| a == "--help" || a == "-h") && args.first().map(String::as_str) != Some("help") {
+        println!("{USAGE}");
+        return ExitCode::SUCCESS;
+    }
     match run(&args) {
         Ok(code) => ExitCode::from(code),
         Err(e) => {
