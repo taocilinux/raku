@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/raku-core", "crates/raku-bench"]
+members = ["crates/raku-core", "crates/raku-bench", "apps/raku"]
 
 [workspace.package]
 version = "0.1.0"

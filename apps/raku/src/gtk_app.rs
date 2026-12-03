@@ -1,0 +1,500 @@
+//! GTK4 + gtk4-layer-shell home screen (GM2; paper tier).
+//!
+//! Feature `gtk`, off by default. Layer-shell background surface; home
+//! grid + pages + dock + folders from `raku-core::layout`; launch via
+//! `raku_core::apps::launch` (+ external `glaze_shell_v1.launch_origin` /
+//! xdg-activation when available — `docs/external/gm2-launch.md`, external).
+//! Portable logic is tested in `raku-core`; this layer only binds widgets.
+//!
+//! NOTE: not compile-verified on hosts without GTK4 + gtk4-layer-shell.
+
+use std::cell::RefCell;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use gtk4::gdk;
+use gtk4::glib;
+use gtk4::prelude::*;
+use gtk4::{
+    Adjustment, Application, ApplicationWindow, Box as GtkBox, Button, CssProvider, GestureDrag,
+    Grid, Image, Label, Orientation, Popover, ScrolledWindow,
+};
+use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
+
+use raku_core::apps::{self, AppId};
+use raku_core::desktop::{self, AppEntry};
+use raku_core::layout::{self, Cell, DeviceClass, GridMetrics, ItemKind, Layout};
+use raku_core::theme::{ColorScheme, Palette};
+
+const APP_ID: &str = "dev.taoci.Raku";
+
+struct ShellState {
+    layout: Layout,
+    registry: Vec<AppEntry>,
+    metrics: GridMetrics,
+    home_path: PathBuf,
+    palette: Palette,
+    current_page: usize,
+    /// pages per current render
+    page_count: usize,
+}
+
+/// Run the shell (blocking).
+pub fn run() {
+    let app = Application::builder().application_id(APP_ID).build();
+    app.connect_activate(build_ui);
+    app.run();
+}
+
+fn build_ui(app: &Application) {
+    let window = ApplicationWindow::builder()
+        .application(app)
+        .title("Raku")
+        .decorated(false)
+        .build();
+
+    // ---- layer shell: background home, anchored all edges ------------
+    window.init_layer_shell();
+    window.set_layer(Layer::Background);
+    window.set_namespace(Some("raku"));
+    window.set_keyboard_mode(KeyboardMode::None);
+    window.set_exclusive_zone(0);
+    for edge in [Edge::Left, Edge::Right, Edge::Top, Edge::Bottom] {
+        window.set_anchor(edge, true);
+    }
+
+    install_css(&window);
+
+    // ---- state --------------------------------------------------------
+    let scheme = ColorScheme::Light; // paper tier; dynamic colour is GM6
+    let palette = Palette::glass(scheme);
+    let home_path = home_path();
+    let registry = scan_apps();
+    let (w, h) = (390.0_f64, 844.0_f64);
+    let class = DeviceClass::for_size(w, h);
+    let metrics = class.metrics(w, h, h - 64.0 - 92.0 - 34.0 - 108.0);
+
+    let mut layout = Layout::load(&home_path, metrics.cols, metrics.rows);
+    if layout.placements.is_empty() {
+        layout = seed_layout(&metrics, &registry);
+        let _ = layout.save(&home_path);
+    }
+
+    let state = Rc::new(RefCell::new(ShellState {
+        layout,
+        registry,
+        metrics,
+        home_path,
+        palette,
+        current_page: 0,
+        page_count: 1,
+    }));
+
+    // ---- root ---------------------------------------------------------
+    let root = GtkBox::new(Orientation::Vertical, 0);
+    root.add_css_class("raku-root");
+
+    // status bar zone (top 47pt safe area; simple placeholder row, GM4 full)
+    let status = GtkBox::new(Orientation::Horizontal, 0);
+    status.add_css_class("raku-status");
+    status.set_height_request(47);
+    root.append(&status);
+
+    // pages
+    let scrolled = ScrolledWindow::new();
+    scrolled.set_kinetic_scrolling(false); // we drive paging manually
+    scrolled.set_hexpand(true);
+    scrolled.set_vexpand(true);
+    scrolled.set_policy(gtk4::PolicyType::External, gtk4::PolicyType::Never);
+    let pages_box = GtkBox::new(Orientation::Horizontal, 0);
+    scrolled.set_child(Some(&pages_box));
+    root.append(&scrolled);
+
+    // search pill + page dots row
+    let dots_row = GtkBox::new(Orientation::Horizontal, 8);
+    dots_row.set_halign(gtk4::Align::Center);
+    dots_row.set_margin_top(4);
+    let search = Button::with_label("Search");
+    search.add_css_class("raku-search-pill");
+    dots_row.append(&search);
+    root.append(&dots_row);
+
+    // dock
+    let dock = GtkBox::new(Orientation::Horizontal, 8);
+    dock.add_css_class("raku-dock");
+    dock.set_halign(gtk4::Align::Center);
+    dock.set_margin_bottom(8);
+    root.append(&dock);
+
+    window.set_child(Some(&root));
+
+    // render
+    let render = {
+        let state = state.clone();
+        let pages_box = pages_box.clone();
+        let dock = dock.clone();
+        let scrolled = scrolled.clone();
+        Rc::new(move || {
+            render_pages(&state, &pages_box, &scrolled);
+            render_dock(&state, &dock);
+        })
+    };
+
+    // ---- paging with 1:1 drag + portable snap -------------------------
+    {
+        let drag = GestureDrag::new();
+        let state = state.clone();
+        let scrolled = scrolled.clone();
+        let adj: Adjustment = scrolled.hadjustment();
+        let render = render.clone();
+        let start_val = Rc::new(RefCell::new(0.0_f64));
+        drag.connect_drag_begin({
+            let start_val = start_val.clone();
+            let adj = adj.clone();
+            move |_, _, _| {
+                *start_val.borrow_mut() = adj.value();
+            }
+        });
+        drag.connect_drag_update({
+            let adj = adj.clone();
+            let start_val = start_val.clone();
+            move |_, dx, _| {
+                let base = *start_val.borrow();
+                let upper = (adj.upper() - adj.page_size()).max(0.0);
+                adj.set_value((base - dx).clamp(0.0, upper));
+            }
+        });
+        drag.connect_drag_end(move |_, _, _| {
+            let width = scrolled.width().max(1) as f64;
+            let page_w = adj.page_size().max(width);
+            let cur = adj.value();
+            let start_page = (cur / page_w).round() as usize;
+            let velocity_pt_per_ms = 0.0; // GTK velocity handed by compositor in production
+            let pages = state.borrow().page_count.max(1);
+            let target = raku_core::motion::snap_page(
+                cur,
+                velocity_pt_per_ms,
+                page_w,
+                start_page,
+                pages,
+                raku_core::motion::PROJECT_R_NORMAL,
+            );
+            adj.set_value(target as f64 * page_w);
+            state.borrow_mut().current_page = target;
+            render();
+        });
+        scrolled.add_controller(drag);
+    }
+
+    // render once mapped, and again after first allocation
+    {
+        let render = render.clone();
+        window.connect_map(move |_| render());
+    }
+
+    window.present();
+    render();
+}
+
+// -------------------------------------------------------------- rendering
+
+fn render_pages(state: &Rc<RefCell<ShellState>>, pages_box: &GtkBox, scrolled: &ScrolledWindow) {
+    while let Some(child) = pages_box.first_child() {
+        pages_box.remove(&child);
+    }
+    let st = state.borrow();
+    let m = st.metrics;
+    let width = scrolled.width().max(1) as f64;
+    let layout = &st.layout;
+    let page_count = layout.page_count().max(1) + 1; // + Shelf page (GM7); render home pages + empty shelf slot
+    let page_w = width.max(1.0);
+    pages_box.set_width_request((page_w * page_count as f64) as i32);
+
+    for page in 0..page_count {
+        let grid = Grid::new();
+        grid.add_css_class("raku-page");
+        grid.set_width_request(page_w as i32);
+        grid.set_column_spacing(0);
+        grid.set_row_spacing(0);
+        grid.set_column_homogeneous(false);
+
+        if page == page_count - 1 {
+            // trailing Shelf page placeholder (GM7 implements Shelf)
+            let label = Label::new(Some("Shelf"));
+            label.add_css_class("raku-shelf-placeholder");
+            grid.attach(&label, 0, 0, 1, 1);
+        } else {
+            // cell-sized spacers pin exact pt geometry
+            let cell_w = m.cell_width;
+            let spacer_cols = m.cols + 1;
+            for c in 0..spacer_cols {
+                let sp = GtkBox::new(Orientation::Vertical, 0);
+                sp.set_width_request(if c == 0 || c == m.cols {
+                    (m.margin + cell_w / 2.0) as i32
+                } else {
+                    cell_w as i32
+                });
+                grid.attach(&sp, c as i32 * 2, 0, 1, 1);
+            }
+            for item in layout.page_items(page) {
+                let cell = item.cell;
+                let widget = item_widget(state, item, &pages_box.clone(), page_w);
+                grid.attach(
+                    &widget,
+                    (cell.col * 2 + 1) as i32,
+                    (cell.row + 1) as i32,
+                    (item.item.span.w * 2 - 1) as i32,
+                    item.item.span.h as i32,
+                );
+            }
+        }
+        pages_box.append(&grid);
+    }
+    drop(st);
+    // pages count for snap
+    state.borrow_mut().page_count = page_count;
+    // keep scroll adjustment in sync
+    scrolled.hadjustment().set_upper(page_w * page_count as f64);
+    scrolled.hadjustment().set_page_size(page_w);
+}
+
+fn item_widget(
+    state: &Rc<RefCell<ShellState>>,
+    item: &layout::Placement,
+    _pages_box: &GtkBox,
+    _page_w: f64,
+) -> Button {
+    let button = Button::new();
+    button.add_css_class("raku-icon");
+    let inner = GtkBox::new(Orientation::Vertical, 4);
+    inner.set_halign(gtk4::Align::Center);
+
+    let (name, icon_name) = {
+        let st = state.borrow();
+        match &item.item.kind {
+            ItemKind::App => {
+                let id = &item.item.id;
+                if let Some(app) = apps::AppId::from_id(id) {
+                    (app.name().to_string(), app.icon_name().to_string())
+                } else if let Some(e) = st.registry.iter().find(|e| e.id == *id) {
+                    (
+                        e.name.clone(),
+                        e.icon
+                            .clone()
+                            .unwrap_or_else(|| "application-x-executable".into()),
+                    )
+                } else {
+                    (id.clone(), "application-x-executable".into())
+                }
+            }
+            ItemKind::Folder { folder } => {
+                let name = st
+                    .layout
+                    .folders
+                    .iter()
+                    .find(|f| f.id == *folder)
+                    .map(|f| f.name.clone())
+                    .unwrap_or_else(|| "Folder".into());
+                (name, "folder".into())
+            }
+            ItemKind::Widget { widget } => (widget.clone(), "image-x-generic".into()),
+        }
+    };
+
+    // icon
+    let icon = if icon_name.starts_with('/') {
+        Image::from_file(&icon_name)
+    } else {
+        Image::from_icon_name(&icon_name)
+    };
+    icon.set_pixel_size(state.borrow().metrics.icon as i32);
+    inner.append(&icon);
+
+    let label = Label::new(Some(&name));
+    label.add_css_class("raku-icon-label");
+    label.set_max_width_chars(12);
+    label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
+    inner.append(&label);
+
+    button.set_child(Some(&inner));
+
+    // folder tiles show 3x3 preview; open popover on click
+    let is_folder = matches!(item.item.kind, ItemKind::Folder { .. });
+    let item_id = item.item.id.clone();
+    let state = state.clone();
+    button.connect_clicked(move |btn| {
+        if is_folder {
+            open_folder(&state, btn, &item_id);
+        } else {
+            launch_app(&state, &item_id, btn);
+        }
+    });
+    button
+}
+
+fn open_folder(state: &Rc<RefCell<ShellState>>, anchor: &Button, item_id: &str) {
+    let folder_id = {
+        let st = state.borrow();
+        match st.layout.get(item_id).map(|p| &p.item.kind) {
+            Some(ItemKind::Folder { folder }) => folder.clone(),
+            _ => return,
+        }
+    };
+    let popover = Popover::new();
+    popover.set_parent(anchor);
+    popover.add_css_class("raku-folder");
+    let panel = Grid::new();
+    panel.set_column_spacing(8);
+    panel.set_row_spacing(8);
+    let apps: Vec<String> = {
+        let st = state.borrow();
+        st.layout
+            .folders
+            .iter()
+            .find(|f| f.id == folder_id)
+            .map(|f| f.apps.clone())
+            .unwrap_or_default()
+    };
+    let name = {
+        let st = state.borrow();
+        st.layout
+            .folders
+            .iter()
+            .find(|f| f.id == folder_id)
+            .map(|f| f.name.clone())
+            .unwrap_or_else(|| "Folder".into())
+    };
+    let title = Label::new(Some(&name));
+    title.add_css_class("raku-folder-title");
+    panel.attach(&title, 0, 0, 3, 1);
+    for (i, app_id) in apps.iter().take(9).enumerate() {
+        let fake_item = layout::Placement {
+            item: layout::Item::app(app_id.clone()),
+            cell: Cell {
+                page: 0,
+                col: 0,
+                row: 0,
+            },
+        };
+        let w = item_widget(
+            state,
+            &fake_item,
+            &GtkBox::new(Orientation::Vertical, 0),
+            0.0,
+        );
+        panel.attach(&w, (i % 3) as i32, (i / 3 + 1) as i32, 1, 1);
+    }
+    popover.set_child(Some(&panel));
+    popover.popup();
+}
+
+fn launch_app(state: &Rc<RefCell<ShellState>>, id: &str, _origin: &Button) {
+    // `glaze_shell_v1.launch_origin` + xdg-activation are external
+    // (docs/external/gm2-launch.md). Here: resolve + spawn portably.
+    let outcome = {
+        let st = state.borrow();
+        apps::launch(id, &st.registry)
+    };
+    match outcome {
+        apps::LaunchOutcome::Builtin(app) => {
+            // Native pages land in GM4+; record MRU in caller. Nothing to spawn.
+            let _ = app;
+        }
+        _ => {}
+    }
+}
+
+fn render_dock(state: &Rc<RefCell<ShellState>>, dock: &GtkBox) {
+    while let Some(child) = dock.first_child() {
+        dock.remove(&child);
+    }
+    let st = state.borrow();
+    for id in st.layout.dock.clone() {
+        let fake_item = layout::Placement {
+            item: layout::Item::app(id),
+            cell: Cell {
+                page: 0,
+                col: 0,
+                row: 0,
+            },
+        };
+        let w = item_widget(
+            state,
+            &fake_item,
+            &GtkBox::new(Orientation::Vertical, 0),
+            0.0,
+        );
+        dock.append(&w);
+    }
+}
+
+// ------------------------------------------------------------------ misc
+
+fn seed_layout(metrics: &GridMetrics, registry: &[AppEntry]) -> Layout {
+    let mut ids: Vec<String> = apps::AppId::ALL
+        .iter()
+        .map(|a| a.id().to_string())
+        .collect();
+    for e in registry {
+        if !ids.contains(&e.id) {
+            ids.push(e.id.clone());
+        }
+    }
+    layout::seed_default(metrics, &ids, "phone")
+}
+
+fn scan_apps() -> Vec<AppEntry> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    let data_home = std::env::var("XDG_DATA_HOME").ok();
+    let data_dirs = std::env::var("XDG_DATA_DIRS").ok();
+    let dirs = desktop::applications_dirs(data_home.as_deref(), data_dirs.as_deref(), &home);
+    let current = std::env::var("XDG_CURRENT_DESKTOP")
+        .map(|s| s.split(':').map(|x| x.to_string()).collect::<Vec<_>>())
+        .unwrap_or_default();
+    desktop::scan(&dirs, &current)
+}
+
+fn home_path() -> PathBuf {
+    let home = std::env::var("HOME").unwrap_or_else(|_| ".".into());
+    let xdg = std::env::var("XDG_CONFIG_HOME").ok();
+    layout::mobile_home_path(xdg.as_deref(), &home)
+}
+
+fn install_css(window: &ApplicationWindow) {
+    let palette = Palette::glass(ColorScheme::Light);
+    let css = format!(
+        r#"
+.raku-root {{ background: {canvas}; color: {ink}; }}
+.raku-status {{ min-height: 47px; }}
+.raku-page {{ padding: 0; }}
+.raku-icon {{ background: transparent; border: none; box-shadow: none; min-width: 78px; min-height: 84px; padding: 4px; border-radius: 18px; }}
+.raku-icon:hover {{ background: {accent_soft}; }}
+.raku-icon-label {{ font-size: 12px; color: {ink}; }}
+.raku-search-pill {{ background: {raised}; border-radius: 18px; min-height: 36px; min-width: 112px; padding: 0 14px; border: none; box-shadow: 0 1px 1.5px rgba(43,41,38,0.10); }}
+.raku-dock {{ background: {raised}; border-radius: 32px; padding: 12px; min-height: 92px; box-shadow: 0 8px 24px rgba(43,41,38,0.12); }}
+.raku-folder {{ background: {raised}; border-radius: 32px; padding: 18px; }}
+.raku-folder-title {{ font-weight: 650; font-size: 22px; margin-bottom: 8px; }}
+.raku-shelf-placeholder {{ font-size: 34px; font-weight: 700; margin: 24px; }}
+"#,
+        canvas = palette.canvas.to_hex(),
+        ink = palette.ink.to_hex(),
+        raised = palette.surface_raised.to_hex(),
+        accent_soft = palette.accent_soft.to_hex(),
+    );
+    let provider = CssProvider::new();
+    provider.load_from_string(&css);
+    if let Some(display) = gdk::Display::default() {
+        gtk4::style_context_add_provider_for_display(
+            &display,
+            &provider,
+            gtk4::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+    let _ = window;
+}
+
+/// Kept for parity with `glib` callback style; unused in minimal GM2 binding.
+#[allow(dead_code)]
+fn noop() -> glib::ControlFlow {
+    glib::ControlFlow::Continue
+}
