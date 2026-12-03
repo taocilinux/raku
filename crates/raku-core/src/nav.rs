@@ -6,6 +6,17 @@
 
 use crate::apps::AppId;
 
+pub mod edge;
+pub mod homebar;
+pub mod rotation;
+pub mod switcher;
+pub mod synth;
+
+pub use edge::{Edge, EdgeBackAction, EdgeBackMode, edge_back_action, edge_back_mode};
+pub use homebar::{Context, HomeBar, HomeBarEvent, Release as HomeBarRelease};
+pub use rotation::{Orientation, RotationController, RotationEvent};
+pub use switcher::{CloseRequest, Switcher, SwitcherCard};
+
 /// What the view must do after an input.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Show {
@@ -207,11 +218,13 @@ pub fn classify(stroke: Stroke, screen: (f64, f64)) -> Option<Gesture> {
         }
         return None;
     }
+    // §4.3 edge-back policy: **left-edge** swipes inward only. Swipes go
+    // to the app; `X-Glaze-EdgeBack=key` apps get KEY_BACK via
+    // `zwp_virtual_keyboard_v1`. No global back intercept. (`w` unused
+    // for back now; kept for signature stability.)
+    let _ = w;
     let from_left = stroke.start.0 <= EDGE;
-    let from_right = stroke.start.0 >= w - EDGE;
-    if (from_left && dx >= MIN_TRAVEL || from_right && -dx >= MIN_TRAVEL)
-        && dx.abs() > 1.5 * dy.abs()
-    {
+    if from_left && dx >= MIN_TRAVEL && dx.abs() > 1.5 * dy.abs() {
         return Some(Gesture::Back);
     }
     None
