@@ -510,16 +510,40 @@ impl Layout {
     }
 
     /// Drop item `id` onto item `target`: create a folder or add to existing.
+    /// New folder is named after `name` (design §2.5: shared category; simplest
+    /// reading uses the target app id). See [`Layout::drop_onto_named`].
     pub fn drop_onto(&mut self, id: &str, target: &str) -> bool {
+        self.drop_onto_named(id, target, None)
+    }
+
+    /// Like [`Layout::drop_onto`]; `name` overrides the new folder name
+    /// (e.g. shared Shelf category).
+    pub fn drop_onto_named(&mut self, id: &str, target: &str, name: Option<&str>) -> bool {
         if id == target {
             return false;
         }
         let Some(moving) = self.remove(id) else {
             return false;
         };
-        // existing folder target
-        if let Some(f) = self.folders.iter_mut().find(|f| f.id == *target)
+        // existing folder target (folder id or home item id)
+        let folder_id = self
+            .folders
+            .iter()
+            .find(|f| f.id == *target)
+            .map(|f| f.id.clone())
+            .or_else(|| {
+                // home item `target` may be a folder whose folder id differs
+                self.placements
+                    .iter()
+                    .find(|p| p.item.id == *target)
+                    .and_then(|p| match &p.item.kind {
+                        ItemKind::Folder { folder } => Some(folder.clone()),
+                        _ => None,
+                    })
+            });
+        if let Some(fid) = folder_id
             && let ItemKind::App = moving.item.kind
+            && let Some(f) = self.folders.iter_mut().find(|f| f.id == fid)
         {
             f.add(moving.item.id.clone());
             return true;
@@ -543,7 +567,7 @@ impl Layout {
         // folder named after shared category is chosen by caller; simplest
         // reading: folder named after the target app id, caller renames.
         let folder_id = format!("folder-{target_app}");
-        let mut folder = Folder::new(folder_id.clone(), target_app.clone());
+        let mut folder = Folder::new(folder_id.clone(), name.unwrap_or(target_app.as_str()));
         folder.add(target_app);
         if let ItemKind::App = moving.item.kind {
             folder.add(moving.item.id.clone());

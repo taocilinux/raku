@@ -1,7 +1,7 @@
 //! App stack, switcher and back handling for built-in apps.
 //!
 //! Pure state machine: the view layer asks it what to show. Gestures follow
-//! `docs/design/raku.md` 4.1 (home bar) with the shell-side thresholds
+//! `docs/design.md` 4.1 (home bar) with the shell-side thresholds
 //! available to a layer-shell client.
 
 use crate::apps::AppId;
