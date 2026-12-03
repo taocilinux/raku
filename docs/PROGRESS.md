@@ -8,7 +8,7 @@ then iOS-style polish). Status values: **done**, **in progress**, **blocked**,
 specs live under `docs/external/`. GM status reflects what is verifiable in
 this repository; external items are listed separately and never claimed done.
 
-Current milestone: **GM4** (GM3 done in-repo; external items tracked above).
+Current milestone: **GM5** (GM3 + GM4 done in-repo; external items tracked per milestone).
 
 ## GM0 — Decisions + portable core — done
 
@@ -285,11 +285,88 @@ precise external contract `docs/external/gm3-navigation.md`.
 built-in pages = GM4+; glaze-keys `KEY_BACK` injection wiring = GM5
 (`zwp_virtual_keyboard_v1`, external).
 
-## GM4 — System surfaces — not started
+## GM4 — System surfaces — done
 
-External: `ext-session-lock-v1`, notifications server, real Quick deck
-backends (NetworkManager, BlueZ, …), `LiveTasks1` D-Bus (`glaze-service`),
-Ember. Not implemented in GM1.
+**In-repo (this run, tested).** Portable `raku-core`, GTK-free; precise
+external contract `docs/external/gm4-system-surfaces.md`. Real
+backends/server/compositor are external (below). No GTK addition this
+milestone (GTK `gtk` feature already off-by-default; no GTK4 here).
+
+- `raku-core::lock` — lock model (§3.1): `LockState`, swipe-up
+  `unlock_progress` (blur-in + clock lift), `Lock`/`unlock`, **PIN pad
+  4x3 78pt** + `PinKey`, `PIN_COLS=3`/`PIN_ROWS=4`, **wrong PIN
+  rejected** (buffer cleared, stays locked, `PinResult::Rejected`),
+  `PinVerifier` injected (`FixedPinVerifier` test; **PAM `pam_unix`/
+  fprintd external**), **shake 3 cycles 8pt `(0.25,0.3)`** reduced
+  motion→red text, date 64pt hero serif **88/88**, ≤3 stacks,
+  torch/camera **50pt** long-press **250ms** `Light`, wake **≤100ms**,
+  **lock/unlock 20 cycles** (`LOCK_CYCLES=20`, tested). `raku --lock`
+  + `ext-session-lock-v1` external.
+- `raku-core::notify` — notifications model (§3.2): `Notification`
+  (`org.freedesktop.Notifications` fields, `Urgency`, actions, inline
+  reply, `replaces_id`, app key), **banner 4s/8s-actions/persistent
+  critical**, top 8pt radius22, **max 1 visible**, **coalesce per
+  app**, `Notifications::add/dismiss/clear_group/clear_all`, **grouped
+  centre** (app stacks 3×8pt, **Clear** per group, **Today/Earlier**,
+  `Section`, §11.2 card 358x80), **Focus modes** `DoNotDisturb`/`Sleep`
+  /`Work` + per-app allow + schedule (`Focus::allows`, `in_schedule`,
+  `FocusMode`); `org.taoci.Glaze.Focus1` external. `notify-send` server
+  external. (Glass external GM6; paper fallback.)
+- `raku-core::deck` — Quick deck (§3.3): **4-col 72pt gap14** module
+  grid, `ModuleKind` (Connectivity 2x2 / Media 2x2 / Brightness + Volume
+  1x2 / Rotation-lock / Focus / Torch / Dock / Screen-record /
+  Low-power), top-right **40%** trigger, `sheet`, long-press **400ms**,
+  active `accent`, **slider 1:1 + `selection` haptic 0/100% + 10%
+  detents** (`Slider`, `detent_of`, deduped, never per frame; `Haptic`),
+  `Backend` trait (**NM/BlueZ/ModemManager/rfkill, MPRIS, logind, PipeWire,
+  Focus1, LED, glaze-dock, ext-image-copy-capture, power-profiles
+  external**). **GM4 Wi-Fi→`nmcli radio wifi` external.**
+- `raku-core::ember` — Ember + Live tasks (§3.4): `Template`
+  (`timer`/`progress`/`media`/`call`/`navigation`/`record`),
+  `Start`→id/`Update` **1Hz** (`UPDATE_MIN_INTERVAL_MS`)/`End(linger)`,
+  `Fields`, **timer `deadline_ms` shell counts down, 0 app wakeups**,
+  `progress 0..1`, `record` **always shown, privacy, not dismissible**,
+  **max 2 visible** + lock-screen overflow, `Size` compact **126x36**
+  expanded **360x84** full **360x180** radius `h/2`→**40**, spring
+  `motion::EMBER` **(0.45,0.76)**, fill **`#141210`**, tap/long-press/
+  outside machine, seconds-tick only screen-on+visible. **D-Bus
+  `org.taoci.Glaze.LiveTasks1` (`glaze-service`) + `media` MPRIS
+  external**; **GM4 `LiveTasks1.Start` counts down 0 wakeups external.**
+- `raku-core::haptics` (GM0) reused; **feedbackd + Taoci `taoci.json`
+  external** (§5.2).
+- `nav::homebar` (GM3) reused for swipe-up unlock; `motion` springs
+  reused (`SHAKE`, `EMBER`, `SHEET`, `Light`…). `motion::EMBER` = (0.45,0.76).
+- Unit test for every piece; `cargo fmt --all -- --check`,
+  `cargo clippy --workspace --all-targets -- -D warnings`,
+  `cargo test --workspace` green.
+
+**External** (not editable here; precise spec
+`docs/external/gm4-system-surfaces.md`; GM4 acceptance items requiring
+them cannot be verified in this repository; **no claim without a run**):
+
+- **`raku --lock`** + **`ext-session-lock-v1`** (served; one lock
+  surface/output; **never a fake fullscreen**; wake ≤100ms; last buffer
+  kept; DPMS). **PAM `pam_unix` + optional `fprintd`**; **PAM lockout**;
+  `glass.thick` PIN pad (GM6; paper). Lock/unlock 20 + wrong-PIN VM
+  external.
+- **notifications server `glaze-service::notifications`**
+  (**`org.freedesktop.Notifications`**); `notify-send`; history;
+  **`org.taoci.Glaze.Focus1`** publishing; `replaces_id` semantics;
+  `glass`. GM4 `notify-send` external.
+- **Quick deck backends**: NetworkManager, BlueZ, ModemManager, rfkill;
+  MPRIS; logind `Session.SetBrightness`; PipeWire (`wpctl`→native);
+  compositor socket; `Focus1`; LED sysfs; `glaze-dock`; `ext-image-copy-
+  capture-v1`; power-profiles-daemon. GM4 `nmcli radio wifi` external.
+- **`org.taoci.Glaze.LiveTasks1`** D-Bus (`glaze-service`);
+  `media`-auto-MPRIS; §6.8 screen-off kernel timers; **GM4 `gdbus
+  call ... LiveTasks1.Start` timer counts down, 0 app wakeups** external.
+- **feedbackd** `org.sigxcpu.Feedback.TriggerFeedback`; Taoci `taoci.json`
+  (event names **(verify)**); silent-mode; **≤10 ms**. External.
+- **`glass.*` materials** = GM6 (paper fallback now). GM1/GM2/GM3
+  externals still apply.
+- **GM4 VM acceptance** (lock 20 + wrong PIN; `notify-send`; Wi-Fi
+  `nmcli`; `LiveTasks1.Start` 0 wakeups; `docs/external/bench.md`,
+  `mobile-vm.md`; evidence `docs/screens/`): external.
 
 ## GM5 — Keyboard — not started
 
