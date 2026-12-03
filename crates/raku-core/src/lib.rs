@@ -17,12 +17,14 @@
 //! - [`nav`]      - app stack / switcher / back state machine and gestures.
 //! - [`calc`]     - calculator keypad state machine.
 //! - [`clock`]    - stopwatch, timer, alarms, world clocks, civil time.
+//! - [`desktop`]  - freedesktop desktop-entry parsing + application registry + `Exec` expansion.
 //! - [`store`]    - atomic JSON persistence helpers, XDG paths.
 
 pub mod apps;
 pub mod bench;
 pub mod calc;
 pub mod clock;
+pub mod desktop;
 pub mod dynamic;
 pub mod edit;
 pub mod haptics;
