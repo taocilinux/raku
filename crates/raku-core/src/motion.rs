@@ -209,7 +209,10 @@ pub fn estimate_velocity(samples: &[(f64, f64)], window_ms: f64) -> f64 {
     if samples.len() < 2 {
         return 0.0;
     }
-    let t_end = samples.iter().map(|s| s.0).fold(f64::NEG_INFINITY, f64::max);
+    let t_end = samples
+        .iter()
+        .map(|s| s.0)
+        .fold(f64::NEG_INFINITY, f64::max);
     let window: Vec<(f64, f64)> = samples
         .iter()
         .copied()
@@ -227,11 +230,7 @@ pub fn estimate_velocity(samples: &[(f64, f64)], window_ms: f64) -> f64 {
         num += (t - t_mean) * (x - x_mean);
         den += (t - t_mean) * (t - t_mean);
     }
-    if den <= 1e-12 {
-        0.0
-    } else {
-        num / den
-    }
+    if den <= 1e-12 { 0.0 } else { num / den }
 }
 
 /// Rolling velocity tracker: push `(t_ms, x)` samples, read release
@@ -493,10 +492,14 @@ mod tests {
     #[test]
     fn velocity_estimation_linear() {
         // perfectly linear 1 px/ms
-        let samples: Vec<(f64, f64)> = (0..10).map(|i| (i as f64 * 10.0, i as f64 * 10.0)).collect();
+        let samples: Vec<(f64, f64)> = (0..10)
+            .map(|i| (i as f64 * 10.0, i as f64 * 10.0))
+            .collect();
         assert!((estimate_velocity(&samples, 1000.0) - 1.0).abs() < 1e-9);
         // negative slope
-        let samples: Vec<(f64, f64)> = (0..10).map(|i| (i as f64 * 10.0, -i as f64 * 5.0)).collect();
+        let samples: Vec<(f64, f64)> = (0..10)
+            .map(|i| (i as f64 * 10.0, -i as f64 * 5.0))
+            .collect();
         assert!((estimate_velocity(&samples, 1000.0) + 0.5).abs() < 1e-9);
         // stationary → 0
         let samples: Vec<(f64, f64)> = (0..5).map(|i| (i as f64 * 10.0, 3.0)).collect();
@@ -507,7 +510,9 @@ mod tests {
         // zero time spread → 0
         assert_eq!(estimate_velocity(&[(5.0, 0.0), (5.0, 9.0)], 100.0), 0.0);
         // trailing window ignores old samples: slope-10 segment then slope-1
-        let mut samples: Vec<(f64, f64)> = (0..5).map(|i| (i as f64 * 10.0, 100.0 * i as f64)).collect();
+        let mut samples: Vec<(f64, f64)> = (0..5)
+            .map(|i| (i as f64 * 10.0, 100.0 * i as f64))
+            .collect();
         samples.extend((5..10).map(|i| (i as f64 * 10.0, 400.0 + 10.0 * (i - 5) as f64)));
         let v = estimate_velocity(&samples, 45.0);
         assert!((v - 1.0).abs() < 1e-9, "got {v}");

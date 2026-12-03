@@ -1324,7 +1324,11 @@ mod tests {
         let id = l.create_folder(
             "Utilities",
             (0..12).map(|i| format!("app{i}")).collect(),
-            Cell { page: 0, col: 0, row: 0 },
+            Cell {
+                page: 0,
+                col: 0,
+                row: 0,
+            },
         );
         // 3x3 mini-grid preview: first 9 app ids, stable order
         let preview = l.folder_preview(&id, FOLDER_PREVIEW_MAX);

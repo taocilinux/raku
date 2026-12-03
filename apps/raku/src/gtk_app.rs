@@ -104,7 +104,15 @@ fn build_ui(app: &Application) {
     scrolled.set_child(Some(&pages_box));
     root.append(&scrolled);
 
-    // search pill + page dots row
+    // page dots (design §2.1: 6pt dots, 9pt pitch; incl. trailing Shelf page)
+    let dots_box = GtkBox::new(
+        Orientation::Horizontal,
+        (layout::PAGE_DOT_PITCH - layout::PAGE_DOT_SIZE) as i32,
+    );
+    dots_box.set_halign(gtk4::Align::Center);
+    root.append(&dots_box);
+
+    // search pill
     let dots_row = GtkBox::new(Orientation::Horizontal, 8);
     dots_row.set_halign(gtk4::Align::Center);
     dots_row.set_margin_top(4);
@@ -128,9 +136,11 @@ fn build_ui(app: &Application) {
         let pages_box = pages_box.clone();
         let dock = dock.clone();
         let scrolled = scrolled.clone();
+        let dots_box = dots_box.clone();
         Rc::new(move || {
             render_pages(&state, &pages_box, &scrolled);
             render_dock(&state, &dock);
+            render_dots(&state, &dots_box);
         })
     };
 
@@ -142,35 +152,54 @@ fn build_ui(app: &Application) {
         let adj: Adjustment = scrolled.hadjustment();
         let render = render.clone();
         let start_val = Rc::new(RefCell::new(0.0_f64));
+        // page the drag started on (snap clamps ±1 page from here, §2.1)
+        let start_page = Rc::new(RefCell::new(0_usize));
+        // release-velocity samples for fling projection (§5.3 `project`)
+        let tracker = Rc::new(RefCell::new(raku_core::motion::VelocityTracker::new(16)));
         drag.connect_drag_begin({
             let start_val = start_val.clone();
+            let start_page = start_page.clone();
+            let tracker = tracker.clone();
             let adj = adj.clone();
             move |_, _, _| {
-                *start_val.borrow_mut() = adj.value();
+                let v = adj.value();
+                *start_val.borrow_mut() = v;
+                let page_w = adj.page_size().max(1.0);
+                *start_page.borrow_mut() = (v / page_w).round().max(0.0) as usize;
+                let mut t = tracker.borrow_mut();
+                t.clear();
+                t.push(now_ms(), v);
             }
         });
         drag.connect_drag_update({
             let adj = adj.clone();
             let start_val = start_val.clone();
+            let tracker = tracker.clone();
             move |_, dx, _| {
                 let base = *start_val.borrow();
                 let upper = (adj.upper() - adj.page_size()).max(0.0);
-                adj.set_value((base - dx).clamp(0.0, upper));
+                let v = (base - dx).clamp(0.0, upper);
+                adj.set_value(v);
+                tracker.borrow_mut().push(now_ms(), v);
             }
         });
         let scrolled_end = scrolled.clone();
+        let tracker = tracker.clone();
         drag.connect_drag_end(move |_, _, _| {
             let width = scrolled_end.width().max(1) as f64;
             let page_w = adj.page_size().max(width);
             let cur = adj.value();
-            let start_page = (cur / page_w).round() as usize;
-            let velocity_pt_per_ms = 0.0; // GTK velocity handed by compositor in production
+            let start = *start_page.borrow();
+            // pt/ms over a trailing 100ms window; compositor-side
+            // `glaze-touch` supersedes this in production (§4.1)
+            let velocity_pt_per_ms = tracker.borrow().velocity(100.0);
+            tracker.borrow_mut().clear();
             let pages = state.borrow().page_count.max(1);
             let target = raku_core::motion::snap_page(
                 cur,
                 velocity_pt_per_ms,
                 page_w,
-                start_page,
+                start,
                 pages,
                 raku_core::motion::PROJECT_R_NORMAL,
             );
@@ -264,46 +293,54 @@ fn item_widget(
     let inner = GtkBox::new(Orientation::Vertical, 4);
     inner.set_halign(gtk4::Align::Center);
 
-    let (name, icon_name) = {
+    let icon_size = state.borrow().metrics.icon as i32;
+
+    let name = {
         let st = state.borrow();
         match &item.item.kind {
-            ItemKind::App => {
-                let id = &item.item.id;
-                if let Some(app) = AppId::from_id(id) {
-                    (app.name().to_string(), app.icon_name().to_string())
-                } else if let Some(e) = st.registry.iter().find(|e| e.id == *id) {
-                    (
-                        e.name.clone(),
-                        e.icon
-                            .clone()
-                            .unwrap_or_else(|| "application-x-executable".into()),
-                    )
-                } else {
-                    (id.clone(), "application-x-executable".into())
-                }
-            }
-            ItemKind::Folder { folder } => {
-                let name = st
-                    .layout
-                    .folders
-                    .iter()
-                    .find(|f| f.id == *folder)
-                    .map(|f| f.name.clone())
-                    .unwrap_or_else(|| "Folder".into());
-                (name, "folder".into())
-            }
-            ItemKind::Widget { widget } => (widget.clone(), "image-x-generic".into()),
+            ItemKind::App => display_name_for(&st, &item.item.id),
+            ItemKind::Folder { folder } => st
+                .layout
+                .folder(folder)
+                .map(|f| f.name.clone())
+                .unwrap_or_else(|| "Folder".into()),
+            ItemKind::Widget { widget } => widget.clone(),
         }
     };
 
-    // icon
-    let icon = if icon_name.starts_with('/') {
-        Image::from_file(&icon_name)
-    } else {
-        Image::from_icon_name(&icon_name)
-    };
-    icon.set_pixel_size(state.borrow().metrics.icon as i32);
-    inner.append(&icon);
+    match &item.item.kind {
+        ItemKind::Folder { folder } => {
+            // 3x3 mini-grid preview on a tile (design §2.1)
+            let grid = Grid::new();
+            grid.add_css_class("raku-folder-tile");
+            grid.set_column_spacing(2);
+            grid.set_row_spacing(2);
+            let preview = {
+                let st = state.borrow();
+                st.layout.folder_preview(folder, layout::FOLDER_PREVIEW_MAX)
+            };
+            let mini = ((icon_size - 8) / layout::FOLDER_PREVIEW_COLS as i32).max(8);
+            for (i, app_id) in preview.iter().take(layout::FOLDER_PREVIEW_MAX).enumerate() {
+                let ic = icon_widget(state, app_id, mini);
+                grid.attach(
+                    &ic,
+                    (i % layout::FOLDER_PREVIEW_COLS) as i32,
+                    (i / layout::FOLDER_PREVIEW_COLS) as i32,
+                    1,
+                    1,
+                );
+            }
+            inner.append(&grid);
+        }
+        ItemKind::App => {
+            inner.append(&icon_widget(state, &item.item.id, icon_size));
+        }
+        ItemKind::Widget { .. } => {
+            let icon = Image::from_icon_name("image-x-generic");
+            icon.set_pixel_size(icon_size);
+            inner.append(&icon);
+        }
+    }
 
     let label = Label::new(Some(&name));
     label.add_css_class("raku-icon-label");
@@ -325,6 +362,43 @@ fn item_widget(
         }
     });
     button
+}
+
+/// App icon image (`px` pt); file paths and theme names both supported.
+fn icon_widget(state: &Rc<RefCell<ShellState>>, id: &str, px: i32) -> Image {
+    let icon_name = {
+        let st = state.borrow();
+        icon_name_for(&st, id)
+    };
+    let icon = if icon_name.starts_with('/') {
+        Image::from_file(&icon_name)
+    } else {
+        Image::from_icon_name(&icon_name)
+    };
+    icon.set_pixel_size(px);
+    icon
+}
+
+fn icon_name_for(st: &ShellState, id: &str) -> String {
+    if let Some(app) = AppId::from_id(id) {
+        app.icon_name().to_string()
+    } else if let Some(e) = st.registry.iter().find(|e| e.id == id) {
+        e.icon
+            .clone()
+            .unwrap_or_else(|| "application-x-executable".into())
+    } else {
+        "application-x-executable".into()
+    }
+}
+
+fn display_name_for(st: &ShellState, id: &str) -> String {
+    if let Some(app) = AppId::from_id(id) {
+        app.name().to_string()
+    } else if let Some(e) = st.registry.iter().find(|e| e.id == id) {
+        e.name.clone()
+    } else {
+        id.to_string()
+    }
 }
 
 fn open_folder(state: &Rc<RefCell<ShellState>>, anchor: &Button, item_id: &str) {
@@ -420,6 +494,30 @@ fn render_dock(state: &Rc<RefCell<ShellState>>, dock: &GtkBox) {
     }
 }
 
+/// Page dots from `raku-core::layout::page_dots` (design §2.1).
+fn render_dots(state: &Rc<RefCell<ShellState>>, dots_box: &GtkBox) {
+    while let Some(child) = dots_box.first_child() {
+        dots_box.remove(&child);
+    }
+    let (page_count, current) = {
+        let st = state.borrow();
+        (st.page_count.max(1), st.current_page)
+    };
+    for active in layout::page_dots(page_count, current) {
+        let dot = GtkBox::new(Orientation::Horizontal, 0);
+        dot.add_css_class("raku-page-dot");
+        dot.set_width_request(layout::PAGE_DOT_SIZE as i32);
+        dot.set_height_request(layout::PAGE_DOT_SIZE as i32);
+        dot.set_opacity(layout::page_dot_alpha(active));
+        dots_box.append(&dot);
+    }
+}
+
+/// Monotonic time in ms for velocity sampling.
+fn now_ms() -> f64 {
+    glib::monotonic_time() as f64 / 1000.0
+}
+
 // ------------------------------------------------------------------ misc
 
 fn seed_layout(metrics: &GridMetrics, registry: &[AppEntry]) -> Layout {
@@ -458,6 +556,8 @@ fn install_css(window: &ApplicationWindow) {
 .raku-icon:hover {{ background: {accent_soft}; }}
 .raku-icon-label {{ font-size: 12px; color: {ink}; }}
 .raku-search-pill {{ background: {raised}; border-radius: 18px; min-height: 36px; min-width: 112px; padding: 0 14px; border: none; box-shadow: 0 1px 1.5px rgba(43,41,38,0.10); }}
+.raku-page-dot {{ background: {ink}; border-radius: 3px; min-width: 6px; min-height: 6px; margin-top: 4px; margin-bottom: 4px; }}
+.raku-folder-tile {{ background: {raised}; border-radius: 14px; padding: 6px; }}
 .raku-dock {{ background: {raised}; border-radius: 32px; padding: 12px; min-height: 92px; box-shadow: 0 8px 24px rgba(43,41,38,0.12); }}
 .raku-folder {{ background: {raised}; border-radius: 32px; padding: 18px; }}
 .raku-folder-title {{ font-weight: 650; font-size: 22px; margin-bottom: 8px; }}

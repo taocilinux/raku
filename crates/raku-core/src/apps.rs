@@ -361,31 +361,77 @@ pub fn launch_for_entry(
 /// The child is **not** killed on app close; the shell does not reap it
 /// (design GM2: app PID survives open/close; session owns children).
 pub fn spawn(argv: &[String]) -> std::io::Result<u32> {
+    spawn_with_activation_token(argv, None)
+}
+
+/// [`spawn`] with an `xdg-activation-v1` token passed to the child as
+/// `XDG_ACTIVATION_TOKEN` (design §7.3 + `docs/external/gm2-launch.md` §2).
+/// `None` inherits the environment unchanged.
+pub fn spawn_with_activation_token(
+    argv: &[String],
+    activation_token: Option<&str>,
+) -> std::io::Result<u32> {
     let Some((prog, args)) = argv.split_first() else {
         return Err(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
             "empty argv",
         ));
     };
-    let child = std::process::Command::new(prog)
-        .args(args)
+    let mut cmd = std::process::Command::new(prog);
+    cmd.args(args)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()?;
+        .stderr(std::process::Stdio::null());
+    if let Some(token) = activation_token {
+        cmd.env("XDG_ACTIVATION_TOKEN", token);
+    }
+    let child = cmd.spawn()?;
     Ok(child.id())
 }
 
+/// Wrap a `Terminal=true` app `argv` in a terminal emulator
+/// (freedesktop `Terminal` key; `-e` convention). Pure; caller finds the
+/// terminal with [`terminal_command`].
+pub fn wrap_terminal(argv: &[String], terminal: &Command) -> Vec<String> {
+    let mut out = vec![terminal.program.clone()];
+    out.extend(terminal.args.iter().cloned());
+    out.push("-e".into());
+    out.extend(argv.iter().cloned());
+    out
+}
+
 /// Resolve + spawn. Built-ins return [`LaunchOutcome::Builtin`].
+/// `Terminal=true` apps are wrapped in a terminal emulator found on
+/// `PATH` ([`terminal_command`]); no terminal emulator → `Failed`.
 pub fn launch(id: &str, registry: &[crate::desktop::AppEntry]) -> LaunchOutcome {
     match resolve_launch(id, registry) {
         None => LaunchOutcome::NotFound,
         Some(Launch::Builtin(a)) => LaunchOutcome::Builtin(a),
         Some(Launch::DbusActivatable { app_id, .. }) => LaunchOutcome::DbusActivated { app_id },
-        Some(Launch::Command { argv, app_id, .. }) => match spawn(&argv) {
-            Ok(pid) => LaunchOutcome::Spawned { pid, app_id },
-            Err(e) => LaunchOutcome::Failed(e.to_string()),
-        },
+        Some(Launch::Command {
+            argv,
+            app_id,
+            terminal,
+            ..
+        }) => {
+            let argv = if terminal {
+                let path = std::env::var("PATH").unwrap_or_default();
+                match terminal_command(&path) {
+                    Some(term) => wrap_terminal(&argv, &term),
+                    None => {
+                        return LaunchOutcome::Failed(
+                            "Terminal=true app but no terminal emulator on PATH".into(),
+                        );
+                    }
+                }
+            } else {
+                argv
+            };
+            match spawn(&argv) {
+                Ok(pid) => LaunchOutcome::Spawned { pid, app_id },
+                Err(e) => LaunchOutcome::Failed(e.to_string()),
+            }
+        }
     }
 }
 #[cfg(test)]
@@ -497,6 +543,54 @@ mod tests {
             resolve_launch("org.gnome.gedit.desktop", &[dbus]),
             Some(Launch::DbusActivatable { .. })
         ));
+    }
+
+    #[test]
+    fn terminal_wrapping() {
+        let argv = vec!["vim".to_string(), "file.txt".to_string()];
+        let term = Command {
+            program: "foot".into(),
+            args: vec![],
+        };
+        assert_eq!(
+            wrap_terminal(&argv, &term),
+            vec!["foot", "-e", "vim", "file.txt"]
+        );
+        let term2 = Command {
+            program: "xterm".into(),
+            args: vec!["-T".into(), "x".into()],
+        };
+        assert_eq!(
+            wrap_terminal(&argv, &term2),
+            vec!["xterm", "-T", "x", "-e", "vim", "file.txt"]
+        );
+    }
+
+    #[test]
+    fn spawn_propagates_activation_token() {
+        let dir = std::env::temp_dir();
+        let out = dir.join(format!("raku-token-test-{}", std::process::id()));
+        let script = format!("printf '%s' \"$XDG_ACTIVATION_TOKEN\" > {}", out.display());
+        let _ = std::fs::remove_file(&out);
+        let pid =
+            spawn_with_activation_token(&["/bin/sh".into(), "-c".into(), script], Some("tok-123"))
+                .unwrap();
+        assert!(pid > 0);
+        // child not killed; poll briefly for it to write
+        let mut content = String::new();
+        for _ in 0..200 {
+            if let Ok(s) = std::fs::read_to_string(&out) {
+                if !s.is_empty() || std::path::Path::new(&out).exists() {
+                    content = s;
+                    if !content.is_empty() {
+                        break;
+                    }
+                }
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert_eq!(content, "tok-123");
+        let _ = std::fs::remove_file(&out);
     }
 
     #[test]
