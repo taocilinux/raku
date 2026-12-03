@@ -2,8 +2,7 @@
 
 use std::path::Path;
 
-use glaze_design::theme::{Palette, ThemeRole};
-use glaze_design::Color;
+use crate::theme::{Color, Palette, ThemeRole};
 
 /// Identifier of a Raku built-in app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -253,7 +252,9 @@ pub fn normalize_url(input: &str) -> Option<String> {
     }
     if let Some((scheme, rest)) = t.split_once("://") {
         let ok = !scheme.is_empty()
-            && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
+            && scheme
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "+-.".contains(c));
         return (ok && !rest.is_empty()).then(|| t.to_string());
     }
     if t.starts_with("about:") || t.starts_with("file:") {
@@ -307,7 +308,10 @@ mod tests {
             normalize_url("hello world").unwrap(),
             "https://duckduckgo.com/?q=hello+world"
         );
-        assert_eq!(normalize_url("a&b").unwrap(), "https://duckduckgo.com/?q=a%26b");
+        assert_eq!(
+            normalize_url("a&b").unwrap(),
+            "https://duckduckgo.com/?q=a%26b"
+        );
         assert!(normalize_url("  ").is_none());
         assert!(normalize_url("://x").is_none());
     }
@@ -327,17 +331,12 @@ mod tests {
 
     #[test]
     fn plates_follow_palette_with_legible_glyphs() {
-        use glaze_design::theme::ThemeTokens;
-        use glaze_design::{ColorScheme, ThemeKind};
-        for (kind, scheme) in [
-            (ThemeKind::Clay, ColorScheme::Light),
-            (ThemeKind::Clay, ColorScheme::Dark),
-            (ThemeKind::Classic, ColorScheme::Light),
-        ] {
-            let tokens = ThemeTokens::for_kind(kind, scheme);
+        use crate::theme::{ColorScheme, Palette};
+        for scheme in [ColorScheme::Light, ColorScheme::Dark] {
+            let palette = Palette::glass(scheme);
             for a in AppId::ALL {
-                let fill = a.plate().fill(&tokens.palette);
-                let glyph = a.plate().glyph(&tokens.palette);
+                let fill = a.plate().fill(&palette);
+                let glyph = a.plate().glyph(&palette);
                 assert!(fill.contrast_ratio(glyph) >= 3.0, "{:?}", a);
             }
         }

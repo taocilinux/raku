@@ -3,26 +3,62 @@
 use std::io;
 use std::path::{Path, PathBuf};
 
-use serde::de::DeserializeOwned;
 use serde::Serialize;
+use serde::de::DeserializeOwned;
 
-/// Directory holding Raku app data (`$XDG_DATA_HOME/glaze/mobile`).
+/// Directory holding Raku app data (`$XDG_DATA_HOME/raku`).
 pub fn data_dir() -> PathBuf {
-    glaze_common::paths::data_home().join("raku")
+    data_home().join("raku")
 }
 
 /// Directory for Raku settings (`$XDG_CONFIG_HOME/glaze`).
 pub fn config_dir() -> PathBuf {
-    glaze_common::paths::config_home().join("glaze")
+    config_home().join("glaze")
+}
+
+/// Home directory (`$HOME`, then `$USERPROFILE` on non-Unix hosts).
+pub fn home_dir() -> Option<PathBuf> {
+    if let Some(h) = std::env::var_os("HOME")
+        && !h.is_empty()
+    {
+        return Some(PathBuf::from(h));
+    }
+    if let Some(h) = std::env::var_os("USERPROFILE")
+        && !h.is_empty()
+    {
+        return Some(PathBuf::from(h));
+    }
+    None
+}
+
+fn xdg_dir(var: &str, fallback: &str) -> PathBuf {
+    if let Some(v) = std::env::var_os(var)
+        && !v.is_empty()
+    {
+        return PathBuf::from(v);
+    }
+    home_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(fallback)
+}
+
+/// `$XDG_DATA_HOME` (default `~/.local/share`).
+pub fn data_home() -> PathBuf {
+    xdg_dir("XDG_DATA_HOME", ".local/share")
+}
+
+/// `$XDG_CONFIG_HOME` (default `~/.config`).
+pub fn config_home() -> PathBuf {
+    xdg_dir("XDG_CONFIG_HOME", ".config")
 }
 
 /// Write `bytes` to `path` via a temp file + rename so a crash never leaves a
 /// half-written file. Creates parent directories.
 pub fn write_atomic(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    if let Some(parent) = path.parent() {
-        if !parent.as_os_str().is_empty() {
-            std::fs::create_dir_all(parent)?;
-        }
+    if let Some(parent) = path.parent()
+        && !parent.as_os_str().is_empty()
+    {
+        std::fs::create_dir_all(parent)?;
     }
     let tmp = path.with_extension("tmp");
     std::fs::write(&tmp, bytes)?;

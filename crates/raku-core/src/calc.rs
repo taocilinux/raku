@@ -73,11 +73,7 @@ impl Calculator {
 
     /// Label for the clear key: `C` while typing, else `AC`.
     pub fn clear_label(&self) -> &'static str {
-        if self.entry.is_some() {
-            "C"
-        } else {
-            "AC"
-        }
+        if self.entry.is_some() { "C" } else { "AC" }
     }
 
     pub fn pending_op(&self) -> Option<Op> {
@@ -233,11 +229,7 @@ fn group(s: &str) -> String {
         out.push('.');
         out.push_str(f);
     }
-    if neg {
-        format!("-{out}")
-    } else {
-        out
-    }
+    if neg { format!("-{out}") } else { out }
 }
 
 /// Format a result: up to 9 significant digits, scientific beyond range.
@@ -252,7 +244,11 @@ pub fn format_number(v: f64) -> String {
         let m = m.trim_end_matches('0').trim_end_matches('.');
         return format!("{m}e{e}");
     }
-    let int_digits = if a >= 1.0 { a.log10().floor() as usize + 1 } else { 1 };
+    let int_digits = if a >= 1.0 {
+        a.log10().floor() as usize + 1
+    } else {
+        0
+    };
     let decimals = MAX_DIGITS.saturating_sub(int_digits);
     group(&plain_prec(v, decimals))
 }
@@ -287,7 +283,10 @@ mod tests {
     #[test]
     fn arithmetic() {
         assert_eq!(run(&[D(1), D(2), O(Op::Add), D(3), Equals]), "15");
-        assert_eq!(run(&[D(9), O(Op::Sub), D(4), O(Op::Mul), D(3), Equals]), "15");
+        assert_eq!(
+            run(&[D(9), O(Op::Sub), D(4), O(Op::Mul), D(3), Equals]),
+            "15"
+        );
         assert_eq!(run(&[D(1), O(Op::Div), D(3), Equals]), "0.333333333");
     }
 
@@ -315,7 +314,10 @@ mod tests {
         assert_eq!(run(&[D(0), D(0), D(7)]), "7");
         assert_eq!(run(&[Dot, D(5)]), "0.5");
         assert_eq!(run(&[D(1), Dot, Dot, D(2)]), "1.2");
-        assert_eq!(run(&[D(1), D(2), D(3), D(4), D(5), D(6), D(7)]), "1,234,567");
+        assert_eq!(
+            run(&[D(1), D(2), D(3), D(4), D(5), D(6), D(7)]),
+            "1,234,567"
+        );
         assert_eq!(run(&[D(5), Negate]), "-5");
         assert_eq!(run(&[D(5), Negate, Negate]), "5");
         let big: Vec<Key> = (0..12).map(|_| D(9)).collect();
