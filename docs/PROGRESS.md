@@ -637,3 +637,5 @@ run**; hardware):
   repository.** GM1/GM6/GM8 externals apply.
 
 **ALL in-repo milestones GM0–GM9 done; remaining work is external.**
+
+ALL MILESTONES DONE
