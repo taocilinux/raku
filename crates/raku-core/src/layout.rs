@@ -618,6 +618,80 @@ impl Layout {
         id
     }
 
+    /// Number of pages (1 + highest page index used; at least 1).
+    pub fn page_count(&self) -> usize {
+        self.placements
+            .iter()
+            .map(|p| p.cell.page)
+            .max()
+            .map_or(1, |m| m + 1)
+            .max(1)
+    }
+
+    /// Items on `page`, in insertion order.
+    pub fn page_items(&self, page: usize) -> Vec<&Placement> {
+        self.placements
+            .iter()
+            .filter(|p| p.cell.page == page)
+            .collect()
+    }
+
+    /// Pixel-space rect of a full cell (incl. span) in pt.
+    pub fn cell_rect(&self, cell: Cell, span: Span, metrics: &GridMetrics, screen_w: f64) -> Rect {
+        cell_rect(cell, span, metrics, screen_w)
+    }
+
+    /// Launch origin rect for `glaze_shell_v1.launch_origin` (design §5.4):
+    /// the icon rect; corner radius = [`LAUNCH_CORNER_RATIO`] · `w`.
+    /// `page_offset_x` shifts for the currently scrolled page and
+    /// `scroll_offset` for kinetic scroll position in pt.
+    pub fn launch_rect(
+        &self,
+        id: &str,
+        metrics: &GridMetrics,
+        screen_w: f64,
+        page_offset_x: f64,
+        current_page: usize,
+    ) -> Option<(Rect, f64)> {
+        let p = self.get(id)?;
+        let mut r = icon_rect(p.cell, p.item.span, metrics, screen_w);
+        // only meaningful on the visible page; caller scrolls there first
+        let _ = current_page;
+        r.x += page_offset_x;
+        let corner = LAUNCH_CORNER_RATIO * r.w;
+        Some((r, corner))
+    }
+
+    // -------------------------------------------------------------- dock
+
+    /// Pin `app_id` in the dock if a slot is free; returns success.
+    pub fn dock_pin(&mut self, app_id: &str, capacity: usize) -> bool {
+        if self.dock.iter().any(|d| d == app_id) {
+            return true;
+        }
+        if self.dock.len() >= capacity {
+            return false;
+        }
+        self.dock.push(app_id.to_string());
+        true
+    }
+
+    /// Unpin `app_id` from the dock.
+    pub fn dock_unpin(&mut self, app_id: &str) -> bool {
+        let n = self.dock.len();
+        self.dock.retain(|d| d != app_id);
+        self.dock.len() != n
+    }
+
+    /// Toggle pin state; `capacity` limits pinned slots.
+    pub fn dock_toggle(&mut self, app_id: &str, capacity: usize) -> bool {
+        if self.dock.iter().any(|d| d == app_id) {
+            self.dock_unpin(app_id)
+        } else {
+            self.dock_pin(app_id, capacity)
+        }
+    }
+
     /// Serialise as `mobile-home.toml`.
     pub fn to_toml(&self) -> Result<String, toml::ser::Error> {
         toml::to_string_pretty(self)
@@ -643,6 +717,91 @@ impl Layout {
             .filter(|l| l.version == MOBILE_HOME_VERSION)
             .unwrap_or_else(|| Layout::new(cols, rows))
     }
+}
+
+/// Corner radius ratio for launch shared-element morph (design §1.3, §5.4).
+pub const LAUNCH_CORNER_RATIO: f64 = 0.225;
+
+/// Pixel-space rectangle in pt.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct Rect {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
+impl Rect {
+    pub const fn new(x: f64, y: f64, w: f64, h: f64) -> Rect {
+        Rect { x, y, w, h }
+    }
+    /// Centre point.
+    pub fn center(&self) -> (f64, f64) {
+        (self.x + self.w / 2.0, self.y + self.h / 2.0)
+    }
+    /// Does `point` lie inside?
+    pub fn contains(&self, x: f64, y: f64) -> bool {
+        x >= self.x && x < self.x + self.w && y >= self.y && y < self.y + self.h
+    }
+}
+
+/// Full-cell rect in pt for `cell` + `span`. `screen_w` = window width;
+/// cell width = (screen_w − 2·margin)/cols; `screen_w` unused when
+/// `metrics.cell_width` is already computed (kept for symmetry).
+pub fn cell_rect(cell: Cell, span: Span, metrics: &GridMetrics, _screen_w: f64) -> Rect {
+    let x = metrics.margin + cell.col as f64 * metrics.cell_width;
+    let y = metrics.first_row_y + cell.row as f64 * metrics.pitch_y;
+    let w = metrics.cell_width * span.w as f64;
+    let h = metrics.pitch_y * span.h as f64;
+    Rect { x, y, w, h }
+}
+
+/// Icon rect inside the cell: `metrics.icon`, centred horizontally in the
+/// cell, top inset `(pitch_y − icon)/2`-ish. For 1x1 icons on phone this
+/// matches §11.2: cell 85.5, icon 60, margin 24. Folders/widgets use full
+/// cell span minus padding for apps; apps use `icon`.
+pub fn icon_rect(cell: Cell, span: Span, metrics: &GridMetrics, screen_w: f64) -> Rect {
+    let cell = cell_rect(cell, span, metrics, screen_w);
+    let size = metrics.icon.min(cell.w).min(cell.h - 16.0).max(1.0);
+    // apps (1x1) sit centred; widgets handled by caller
+    let cx = cell.x + cell.w / 2.0;
+    let cy = cell.y + metrics.icon / 2.0 + 4.0;
+    Rect {
+        x: cx - size / 2.0,
+        y: cy - size / 2.0,
+        w: size,
+        h: size,
+    }
+}
+
+/// Page-dot model (design §2.1 + §11.2): `n` pages + trailing Shelf page,
+/// 6 pt dots, 9 pt pitch, active alpha 1.0 / others 0.35.
+pub const PAGE_DOT_SIZE: f64 = 6.0;
+pub const PAGE_DOT_PITCH: f64 = 9.0;
+pub const PAGE_DOT_INACTIVE_ALPHA: f64 = 0.35;
+
+/// Seed a fresh home layout (first run): apps first-fit, dock seeded with
+/// the first `dock_slots` app ids. `app_ids` order = preferred order
+/// (Raku built-ins first, then installed apps).
+pub fn seed_default(metrics: &GridMetrics, app_ids: &[String], device: &str) -> Layout {
+    let mut layout = Layout::new(metrics.cols, metrics.rows);
+    layout.device = device.to_string();
+    for id in app_ids {
+        layout.add(Item::app(id.clone()));
+    }
+    layout.dock = app_ids.iter().take(metrics.dock_slots).cloned().collect();
+    layout
+}
+
+/// XDG config path for `mobile-home.toml` (design §2.5:
+/// `~/.config/glaze/mobile-home.toml`). `xdg_config_home` =
+/// `$XDG_CONFIG_HOME` or `~/.config`.
+pub fn mobile_home_path(xdg_config_home: Option<&str>, home: &str) -> std::path::PathBuf {
+    let base = xdg_config_home
+        .filter(|s| !s.is_empty())
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| std::path::Path::new(home).join(".config"));
+    base.join("glaze").join(MOBILE_HOME_FILE)
 }
 
 // ------------------------------------------------------------------- tests
@@ -1043,5 +1202,95 @@ mod tests {
             }
         );
         assert!(l.apply_drop("a", &crate::edit::DropTarget::OnIcon { id: "b".into() }));
+    }
+    #[test]
+    fn pages_dock_and_seed() {
+        let m = DeviceClass::PhoneCompact.metrics(390.0, 844.0, 552.0);
+        let ids: Vec<String> = (0..30).map(|i| format!("app{i}")).collect();
+        let l = seed_default(&m, &ids, "phone");
+        assert_eq!(l.dock.len(), 4);
+        assert_eq!(l.dock[0], "app0");
+        assert!(l.page_count() > 1, "30 apps overflow one page");
+        assert_eq!(l.page_items(0).len(), 24);
+    }
+
+    #[test]
+    fn dock_pin_toggle_capacity() {
+        let mut l = Layout::new(4, 6);
+        assert!(l.dock_pin("a", 2));
+        assert!(l.dock_pin("b", 2));
+        assert!(!l.dock_pin("c", 2)); // full
+        assert!(l.dock_pin("a", 2)); // already pinned = ok
+        assert!(l.dock_toggle("a", 2)); // unpins -> removes
+        assert!(!l.dock.iter().any(|d| d == "a"));
+        assert!(l.dock_pin("c", 2));
+        assert!(l.dock_unpin("c"));
+        assert!(!l.dock_unpin("nope"));
+    }
+
+    #[test]
+    fn rects_match_phone_reference() {
+        // §11.2 phone 390x844: margin 24, cell 85.5, icon 60, pitch 92, first row y 64.
+        let m = DeviceClass::PhoneCompact.metrics(390.0, 844.0, 552.0);
+        let r = cell_rect(
+            Cell {
+                page: 0,
+                col: 0,
+                row: 0,
+            },
+            Span::ONE,
+            &m,
+            390.0,
+        );
+        assert!((r.x - 24.0).abs() < 1e-9 && (r.y - 64.0).abs() < 1e-9);
+        assert!((r.w - 85.5).abs() < 1e-9 && (r.h - 92.0).abs() < 1e-9);
+        let ir = icon_rect(
+            Cell {
+                page: 0,
+                col: 0,
+                row: 0,
+            },
+            Span::ONE,
+            &m,
+            390.0,
+        );
+        assert!((ir.w - 60.0).abs() < 1e-9);
+        assert!((ir.x - (24.0 + 85.5 / 2.0 - 30.0)).abs() < 1e-9);
+        // col 1 starts one cell width right
+        let r1 = cell_rect(
+            Cell {
+                page: 0,
+                col: 1,
+                row: 1,
+            },
+            Span::ONE,
+            &m,
+            390.0,
+        );
+        assert!((r1.x - (24.0 + 85.5)).abs() < 1e-9);
+        assert!((r1.y - (64.0 + 92.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn launch_rect_corner_ratio() {
+        let m = DeviceClass::PhoneCompact.metrics(390.0, 844.0, 552.0);
+        let mut l = Layout::new(m.cols, m.rows);
+        l.add(Item::app("phone"));
+        let (rect, corner) = l.launch_rect("phone", &m, 390.0, 0.0, 0).unwrap();
+        assert!((rect.w - 60.0).abs() < 1e-9);
+        assert!((corner - 0.225 * 60.0).abs() < 1e-9);
+        assert!(l.launch_rect("nope", &m, 390.0, 0.0, 0).is_none());
+    }
+
+    #[test]
+    fn mobile_home_path_xdg() {
+        assert_eq!(
+            mobile_home_path(None, "/home/u"),
+            std::path::PathBuf::from("/home/u/.config/glaze/mobile-home.toml")
+        );
+        assert_eq!(
+            mobile_home_path(Some("/cfg"), "/home/u"),
+            std::path::PathBuf::from("/cfg/glaze/mobile-home.toml")
+        );
     }
 }
