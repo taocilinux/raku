@@ -67,6 +67,14 @@ In-repo (done in this run, tested):
 - `scripts/bench/summarize.sh`, `scripts/bench/gate.sh` — thin wrappers over
   `raku-bench` (replace `scripts/bench/summarize.py` / `gate.py` on the
   compositor side; see `docs/external/bench.md`).
+- `scripts/bench/ci-gate.sh` — VM gate pipeline: noisy-host abort (load
+  avg > 2 → exit 2), **3 runs median-of-p95**, runs external
+  `glaze-compositor --bench` (`GLAZE_COMPOSITOR`, or external
+  `scripts/bench/run-vm.sh` via `BENCH_RUNNER`), `--baseline`/`--tolerance`
+  /`--kbd-preedit-p95-ms`, scenario filters, evidence dir; needs external
+  compositor + mobile VM (see `docs/external/bench.md`,
+  `docs/external/mobile-vm.md`); logic complete, not runnable in this
+  repository without those.
 - `bench/baselines/` — baseline directory; `bench/baselines/README.md`.
   **No `vm-llvmpipe.json` shipped**: no VM baseline has been measured in
   this repository; rule "no claim without a run". Save with
@@ -85,8 +93,9 @@ acceptance items requiring them cannot be verified in this repository):
 - **`frame_sched.rs`** render-deadline scheduling, idle→no render, wakeup
   budget — `docs/external/frame-sched.md`.
 - **`bench.rs`** trace mode `glaze-compositor --bench`, `frames.jsonl`,
-  scenario runner, `scripts/bench/run-vm.sh`, `scripts/bench/ci-gate.sh`,
-  mobile VM head **828x1792@2 (414x896 pt)**, T0 — `docs/external/bench.md`.
+  scenario runner, `scripts/bench/run-vm.sh`, mobile VM head
+  **828x1792@2 (414x896 pt)**, T0 — `docs/external/bench.md`.
+  (`scripts/bench/ci-gate.sh` is in-repo; `run-vm.sh` external.)
 - **mobile VM** rig (QEMU aarch64, `virtio-multitouch-pci`, QMP hotplug,
   sysfs connector toggle, `qmp screendump`, M4 rig on tty2) —
   `docs/external/mobile-vm.md`.
