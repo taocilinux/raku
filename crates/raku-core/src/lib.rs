@@ -13,6 +13,7 @@
 //! - [`layout`]   - home grid, pages, folders, widget placement, reflow, `mobile-home.toml`.
 //! - [`shelf`]    - Shelf app library: categories + frecency.
 //! - [`edit`]     - edit-mode (jiggle) state machine.
+//! - [`ember`]    - Ember (island) + Live tasks (GM4).
 //! - [`haptics`]  - haptic event enum.
 //! - [`nav`]      - app stack / switcher / back state machine and gestures.
 //! - [`calc`]     - calculator keypad state machine.
@@ -27,6 +28,7 @@ pub mod clock;
 pub mod desktop;
 pub mod dynamic;
 pub mod edit;
+pub mod ember;
 pub mod haptics;
 pub mod layout;
 pub mod motion;
