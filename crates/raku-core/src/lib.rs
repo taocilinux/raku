@@ -47,5 +47,6 @@ pub mod sched;
 pub mod search;
 pub mod shelf;
 pub mod store;
+pub mod tablet;
 pub mod theme;
 pub mod widget;
