@@ -8,7 +8,7 @@ then iOS-style polish). Status values: **done**, **in progress**, **blocked**,
 specs live under `docs/external/`. GM status reflects what is verifiable in
 this repository; external items are listed separately and never claimed done.
 
-Current milestone: **GM1**.
+Current milestone: **GM2**.
 
 ## GM0 — Decisions + portable core — done
 
@@ -44,7 +44,7 @@ Left / external (not verifiable in this repository):
   **paper tier** per design §10. GM0 acceptance item "user answered O1"
   cannot be satisfied inside this repository.
 
-## GM1 — Compositor prerequisites — in progress
+## GM1 — Compositor prerequisites — done
 
 Scope split (`docs/design.md` §8, §6.7, §6.8, §6.10; convergence P0–P3):
 
@@ -116,14 +116,69 @@ no GTK4, it will sit behind a cargo feature that is off by default so the
 workspace still builds and tests here; this note stands as the marker. This
 host has no `gtk4`/`gtk4-layer-shell` pkg-config entries (checked).
 
-## GM2 — Home + launch — not started
+## GM2 — Home + launch — in progress
 
-External prerequisites: GM1 externals (Handheld policy, `glaze_shell_v1`,
-`xdg_activation_v1`, shared-element open/close in compositor — GM2 needs
-`glaze_shell_v1.launch_origin`, see `docs/external/glaze-shell-v1.md`).
-In-repo: `apps/raku` GTK4 + gtk4-layer-shell home grid on `raku-core::layout`
-(feature-gated `gtk`, off by default if GTK4 is unavailable on the build
-host), paper tier. Not implemented in GM1.
+In-repo (this run, tested):
+
+- **`apps/raku`** new crate + workspace member. GTK4 + gtk4-layer-shell
+  shell app; `apps/raku` name per `docs/design.md` §7.1. Cargo feature
+  **`gtk`, off by default** — this host has no `gtk4` /
+  `gtk4-layer-shell-0` pkg-config entries (checked); workspace still
+  builds/tests. `--features gtk` builds the shell on a GTK4 host.
+- `apps/raku::gtk_app` (feature `gtk`): layer-shell **background** home
+  surface, paper tier (`raku-core::theme::Palette::glass`, CSS),
+  **home grid** + **pages** (kinetic manual 1:1 drag + portable snap,
+  rubber-clamped; trailing Shelf slot), **dock**, **folders** (3x3
+  preview + popover, persisted `Layout`), icon rendering (theme icons +
+  plates), search pill, **launch** (`raku_core::apps::launch`; external
+  `glaze_shell_v1.launch_origin` + `xdg_activation_v1` hook documented
+  external, not wired — no compositor here). **Not compile-verified on
+  this host** (no GTK4); portable logic is in `raku-core`.
+- `raku-core::desktop` (GM2 portable logic, unit tested): freedesktop
+  **desktop-entry** parsing (`[Desktop Entry]`, locale `Name[xx]`,
+  escapes, `;` lists, unknown keys, `X-Glaze-*`, `X-Glaze-SplashColor`,
+  `X-Glaze-EdgeBack`, `Hidden`/`NoDisplay`/`OnlyShowIn`/`NotShowIn`/
+  `TryExec`/`DBusActivatable`/`Terminal`), **`Exec` field-code expansion**
+  (`%f %F %u %U %% %i %c %k`, deprecated removal, quoting), **application
+  registry scan** (XDG dirs precedence, `Hidden` masking, nested ids,
+  deterministic sort, `applications_dirs`, `desktop_file_id`), Shelf
+  categorisation linkage, app search, `desktop_only`.
+- `raku-core::apps::{Launch, LaunchOutcome, resolve_launch,
+  launch_for_entry, launch, spawn}` (tested): built-in vs external vs
+  D-Bus-activatable resolution; argv spawn; **no kill on close; child
+  PID returned** (GM2 "app PID survives 20 open/close cycles" — the
+  shell side; compositor side external).
+- `raku-core::layout` additions (tested): `Rect`, `cell_rect`,
+  `icon_rect`, `page_count`, `page_items`, `launch_rect` +
+  `LAUNCH_CORNER_RATIO = 0.225`, dock pin/unpin/toggle + capacity,
+  `seed_default`, `mobile_home_path`, page-dot consts.
+- `raku-core::motion::snap_page` (tested): §2.1 snap target
+  `round((offset + project(v))/W)`, ±1 page clamp, page-count clamp,
+  `PROJECT_R_NORMAL`.
+- `apps/raku::launch` re-exports.
+- `docs/external/gm2-launch.md` — precise **external** spec.
+
+**External** (not editable here; precise spec `docs/external/gm2-launch.md`
++ `docs/external/glaze-shell-v1.md` + `docs/external/glaze-session-handheld.md`):
+
+- **`glaze_shell_v1.launch_origin(app_id, token, rect, corner)`**,
+  **`xdg_activation_v1`**, **splash** (`X-Glaze-SplashColor` / icon plate
+  mean), **shared-element open/close** (`mobile/launch_anim.rs`, §5.4,
+  `open`/`close` springs, 120 ms first-buffer fade, home/wallpaper
+  scaling, finger-driven close, off-page fallback, `R_d`, reduced motion).
+- **app PID survives 20 open/close cycles** + `xdg_toplevel.close`
+  (compositor).
+- **GM2 VM acceptance**: tap icon → `foot` fullscreen with clip animation
+  (frame sequence captured); `open-close` p95 ≤ 16.6 ms at T0; PID
+  stability; `scripts/vm/shot.sh`; evidence `docs/screens/mobile/bench/`.
+  No VM in this repo; **no claim without a run**.
+- GM1 externals still apply (`glaze_shell_v1`, Handheld policy, …).
+
+Not done in-repo yet (later milestones, not GM2-blocking): native
+built-in app pages (GM4/GM7; `AppKind::Native` resolves, no page yet),
+real compositor gesture velocity handoff (GM3), widgets (GM7), Shelf
+page content (GM7; placeholder slot rendered), dynamic colour (GM6),
+glass materials (GM6; paper tier only here).
 
 ## GM3 — Navigation — not started
 
