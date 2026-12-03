@@ -68,14 +68,21 @@ External in `glaze-compositor`:
 
 - `scripts/bench/run-vm.sh SCENARIO` — sync, run on tty2 via M4 rig
   (`docs/external/mobile-vm.md`), fetch `frames.jsonl`, run summarize +
-  gate. 
-- `scripts/bench/ci-gate.sh` — VM gate below.
+  gate. (Set `BENCH_RUNNER` on `ci-gate.sh` to plug it in.)
 In-repo here:
 - `scripts/bench/summarize.sh FILE [--scenario N] [--wakeups N]` →
   `raku-bench summarize`.
 - `scripts/bench/gate.sh --runs A[,B,C...] [--scenario N]... [--baseline F]
   [--tolerance 0.10] [--host-load X] [--kbd-preedit-p95-ms X]` →
   `raku-bench gate`.
+- `scripts/bench/ci-gate.sh [--scenario NAME]... [--baseline FILE]
+  [--tolerance 0.10] [--out-dir DIR] [--kbd-preedit-p95-ms X]` — VM gate:
+  noisy-host abort, **3 runs, median**, runs external
+  `glaze-compositor --bench` (`GLAZE_COMPOSITOR`; external
+  `docs/external/mobile-vm.md`; `BENCH_RUNNER` to use external
+  `run-vm.sh`; `NOISY_LOAD` default 2; **exit 2** noisy host). Requires
+  external compositor + mobile VM; logic complete, not runnable in this
+  repo without those.
 - `raku-bench baseline save --device NAME --runs A[,B,C...]
   [--tolerance 0.10] [--unix-ns N] [--out FILE]`.
 
