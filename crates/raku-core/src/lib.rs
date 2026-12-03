@@ -15,6 +15,7 @@
 //! - [`edit`]     - edit-mode (jiggle) state machine.
 //! - [`ember`]    - Ember (island) + Live tasks (GM4).
 //! - [`haptics`]  - haptic event enum.
+//! - [`material`] - Glaze Glass materials, GPU tiers, vibrancy (GM6).
 //! - [`kbd`]      - on-screen keyboard portable core, `glaze-keys` (GM5).
 //! - [`lock`]     - lock screen model (GM4; ext-session-lock + PAM external).
 //! - [`nav`]      - app stack / switcher / back state machine and gestures.
@@ -38,6 +39,7 @@ pub mod haptics;
 pub mod kbd;
 pub mod layout;
 pub mod lock;
+pub mod material;
 pub mod motion;
 pub mod nav;
 pub mod notify;
