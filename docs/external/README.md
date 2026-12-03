@@ -35,6 +35,7 @@ protocols, GM1–GM9 roadmap.
 | `mobile-vm.md` | aarch64 QEMU mobile VM rig, heads, touch, QMP hotplug, M4 rig | GM1, `docs/external/bench.md` |
 | `glaze-shell-v1.md` | `glaze-shell-v1.xml` private protocol | GM0 ADR, GM2+, GM6 |
 | `gm2-launch.md` | GM2 launch: `launch_origin`, `xdg_activation_v1`, splash, shared-element open/close, app PID stability, VM acceptance | GM2 |
+| `gm5-keyboard.md` | GM5 keyboard: `apps/glaze-keys` + `glaze-keys-core`, `zwp_text_input_v3`/`zwp_input_method_v2`/`zwp_virtual_keyboard_v1`, `glaze-predict`, geometry, hit, prediction, cursor, kbd-type ≤30 ms | GM5 |
 | `gm4-system-surfaces.md` | GM4 system surfaces: `ext-session-lock-v1` + `raku --lock`, PAM/fprintd, PIN pad + shake, wake ≤100 ms; notifications `org.freedesktop.Notifications` + centre + Focus1; Quick deck modules + backends; `org.taoci.Glaze.LiveTasks1` Ember; VM acceptance | GM4 |
 | `gm3-navigation.md` | GM3 navigation: home-bar recogniser parity, `glaze_shell_v1.gesture`, compositor switcher + `xdg_toplevel.close` 5 s grace/no SIGKILL, rotation (400 ms/250 ms/`rotate`, PID-stable), edge-back policy (`X-Glaze-EdgeBack=key`, `KEY_BACK`, no global back), VM acceptance | GM3 |
 | `adr-00xx-raku-glass.md` | ADR-00xx-raku-glass + Glass family + paper fallback (O1) | GM0, GM6 |
