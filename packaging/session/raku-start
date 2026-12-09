@@ -1,0 +1,13 @@
+#!/bin/sh
+# Runs inside phoc: on-screen keyboard, then the shell (the session ends when the shell exits).
+export ADW_DEBUG_COLOR_SCHEME=prefer-dark
+export RAKU_ICON_DIR=/usr/share/raku/icons/mobile
+[ -n "$RAKU_WALLPAPER" ] || RAKU_WALLPAPER=/usr/share/raku/wallpapers/slate.svg
+[ -r "$HOME/.local/share/raku/wallpaper" ] && RAKU_WALLPAPER="$(cat "$HOME/.local/share/raku/wallpaper")"
+export RAKU_WALLPAPER
+# D-Bus-activated apps and xdg-desktop-portal need the session environment (as gnome-session does for phosh).
+dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE XDG_SESSION_DESKTOP \
+  ADW_DEBUG_COLOR_SCHEME GDK_BACKEND MOZ_ENABLE_WAYLAND QT_QPA_PLATFORM 2>/dev/null
+systemctl --user restart xdg-desktop-portal 2>/dev/null
+command -v phosh-osk-stevia >/dev/null && phosh-osk-stevia &
+exec /usr/local/bin/raku
