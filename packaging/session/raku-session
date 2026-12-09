@@ -1,0 +1,7 @@
+#!/bin/sh
+# Raku session: phoc (wlroots phone compositor) runs the apps, raku is its layer-shell client.
+export XDG_CURRENT_DESKTOP="Raku:GNOME" XDG_SESSION_TYPE=wayland XDG_SESSION_DESKTOP=raku
+export GDK_BACKEND=wayland MOZ_ENABLE_WAYLAND=1 QT_QPA_PLATFORM=wayland QT_WAYLAND_DISABLE_WINDOWDECORATION=1
+INI="$HOME/.config/raku/phoc.ini"
+[ -r "$INI" ] || INI=/usr/share/phosh/phoc.ini
+exec systemd-cat -t raku phoc -C "$INI" -E /usr/local/bin/raku-start

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Name=Raku
+Comment=Taoci phone and tablet shell
+Exec=/usr/local/bin/raku-session
+Type=Application
+DesktopNames=Raku
