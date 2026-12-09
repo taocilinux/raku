@@ -1,4 +1,4 @@
-//! GTK4 + gtk4-layer-shell home screen (GM2; paper tier).
+//! GTK4 + gtk4-layer-shell home screen (GM2; glass chrome, matugen-style icons).
 //!
 //! Feature `gtk`, off by default. Layer-shell background surface; home
 //! grid + pages + dock + folders from `raku-core::layout`; launch via
@@ -23,8 +23,9 @@ use gtk4_layer_shell::{Edge, KeyboardMode, Layer, LayerShell};
 
 use raku_core::apps::{self, AppId};
 use raku_core::desktop::{self, AppEntry};
+use raku_core::icons::{self, IconScheme};
 use raku_core::layout::{self, Cell, DeviceClass, GridMetrics, ItemKind, Layout};
-use raku_core::theme::{ColorScheme, Palette};
+use raku_core::theme::{ColorScheme, chrome};
 
 const APP_ID: &str = "dev.taoci.Raku";
 
@@ -37,6 +38,10 @@ struct ShellState {
     page_count: usize,
     /// GM3 navigation: app stack / switcher / back (`raku-core::nav`).
     nav: raku_core::nav::AppNav,
+    /// App-icon colours from the wallpaper (matugen style, design §1.6).
+    icon_scheme: IconScheme,
+    icon_dirs: Vec<PathBuf>,
+    icon_cache: PathBuf,
 }
 
 /// Run the shell (blocking).
@@ -63,7 +68,10 @@ fn build_ui(app: &Application) {
         window.set_anchor(edge, true);
     }
 
-    install_css(&window);
+    let wallpaper = wallpaper_path();
+    let look = wallpaper.as_deref().and_then(wallpaper_look);
+    let status_ink = look.map(|l| l.1).unwrap_or(chrome::ON_WALLPAPER);
+    install_css(&window, wallpaper.as_deref(), status_ink);
 
     // ---- state --------------------------------------------------------
     let home_path = home_path();
@@ -85,17 +93,16 @@ fn build_ui(app: &Application) {
         current_page: 0,
         page_count: 1,
         nav: raku_core::nav::AppNav::new(),
+        icon_scheme: look.map(|l| l.0).unwrap_or_else(IconScheme::fallback),
+        icon_dirs: icon_dirs(),
+        icon_cache: cache_dir().join("icons"),
     }));
 
     // ---- root ---------------------------------------------------------
     let root = GtkBox::new(Orientation::Vertical, 0);
     root.add_css_class("raku-root");
 
-    // status bar zone (top 47pt safe area; simple placeholder row, GM4 full)
-    let status = GtkBox::new(Orientation::Horizontal, 0);
-    status.add_css_class("raku-status");
-    status.set_height_request(47);
-    root.append(&status);
+    root.append(&status_bar());
 
     // pages
     let scrolled = ScrolledWindow::new();
@@ -424,7 +431,13 @@ fn icon_widget(state: &Rc<RefCell<ShellState>>, id: &str, px: i32) -> Image {
         let st = state.borrow();
         icon_name_for(&st, id)
     };
-    let icon = if icon_name.starts_with('/') {
+    let themed = icon_name.starts_with("raku-").then(|| {
+        let st = state.borrow();
+        icons::themed_icon_path(&st.icon_dirs, &st.icon_cache, &st.icon_scheme, &icon_name)
+    });
+    let icon = if let Some(Some(path)) = themed {
+        Image::from_file(path)
+    } else if icon_name.starts_with('/') {
         Image::from_file(&icon_name)
     } else {
         Image::from_icon_name(&icon_name)
@@ -599,28 +612,149 @@ fn home_path() -> PathBuf {
     layout::mobile_home_path(xdg.as_deref(), &home)
 }
 
-fn install_css(window: &ApplicationWindow) {
-    let palette = Palette::glass(ColorScheme::Light);
+/// Status bar (design §1.7): time left, Ember slot centred (empty until a
+/// Live task runs), signal, Wi-Fi and battery right.
+fn status_bar() -> GtkBox {
+    let bar = GtkBox::new(Orientation::Horizontal, 0);
+    bar.add_css_class("raku-status");
+    bar.set_height_request(47);
+
+    let time = Label::new(None);
+    time.add_css_class("raku-status-time");
+    time.set_hexpand(true);
+    time.set_xalign(0.0);
+    let tick = {
+        let time = time.clone();
+        move || {
+            if let Ok(t) = glib::DateTime::now_local().and_then(|now| now.format("%H:%M")) {
+                time.set_text(&t);
+            }
+        }
+    };
+    tick();
+    glib::timeout_add_seconds_local(15, move || {
+        tick();
+        glib::ControlFlow::Continue
+    });
+    bar.append(&time);
+
+    let ember = GtkBox::new(Orientation::Horizontal, 0);
+    ember.add_css_class("raku-ember");
+    ember.set_visible(false);
+    bar.append(&ember);
+
+    let right = GtkBox::new(Orientation::Horizontal, 6);
+    right.set_hexpand(true);
+    right.set_halign(gtk4::Align::End);
+    for name in [
+        "network-cellular-signal-good-symbolic",
+        "network-wireless-signal-good-symbolic",
+        "battery-good-symbolic",
+    ] {
+        let i = Image::from_icon_name(name);
+        i.set_pixel_size(16);
+        right.append(&i);
+    }
+    bar.append(&right);
+    bar
+}
+
+/// Wallpaper: `RAKU_WALLPAPER`, then `~/.local/share/raku/wallpaper.{jpg,png}`,
+/// then `/usr/share/raku/wallpaper.jpg`.
+fn wallpaper_path() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("RAKU_WALLPAPER") {
+        return Some(PathBuf::from(p));
+    }
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let mut c: Vec<PathBuf> = Vec::new();
+    if let Some(h) = &home {
+        c.push(h.join(".local/share/raku/wallpaper.jpg"));
+        c.push(h.join(".local/share/raku/wallpaper.png"));
+    }
+    c.push(PathBuf::from("/usr/share/raku/wallpaper.jpg"));
+    c.into_iter().find(|p| p.exists())
+}
+
+/// Decode the wallpaper: icon scheme from its seed colour, and the status-bar
+/// ink that reads on its top strip (dark ink on a light wallpaper).
+fn wallpaper_look(path: &std::path::Path) -> Option<(IconScheme, raku_core::theme::Color)> {
+    let tex = gdk::Texture::from_file(&gtk4::gio::File::for_path(path)).ok()?;
+    let (w, h) = (tex.width() as usize, tex.height() as usize);
+    let mut buf = vec![0u8; w * h * 4];
+    tex.download(&mut buf, w * 4);
+    // gdk default memory format is B8G8R8A8 premultiplied; the palette wants RGBA.
+    for px in buf.as_chunks_mut::<4>().0 {
+        px.swap(0, 2);
+    }
+    let p = raku_core::dynamic::palette_from_rgba(&buf, w, h, ColorScheme::Dark, false);
+    Some((IconScheme::from_palette(&p), p.label_on_wallpaper_top))
+}
+
+fn icon_dirs() -> Vec<PathBuf> {
+    let mut d: Vec<PathBuf> = std::env::var_os("RAKU_ICON_DIR")
+        .map(PathBuf::from)
+        .into_iter()
+        .collect();
+    d.extend(icons::TEMPLATE_DIRS.iter().map(PathBuf::from));
+    d
+}
+
+fn cache_dir() -> PathBuf {
+    std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".cache")))
+        .unwrap_or_else(std::env::temp_dir)
+        .join("raku")
+}
+
+/// Glass chrome over the wallpaper (design §1.1, `theme::chrome`). GTK cannot
+/// blur behind a layer surface; the compositor draws the blur (§1.2), so the
+/// shell paints tint + fill only.
+fn install_css(
+    window: &ApplicationWindow,
+    wallpaper: Option<&std::path::Path>,
+    status_ink: raku_core::theme::Color,
+) {
+    let bg = match wallpaper {
+        Some(p) => format!(
+            "background: {} url(\"file://{}\") center / cover no-repeat;",
+            chrome::css(chrome::APP_BG_DARK),
+            p.display()
+        ),
+        None => format!("background: {};", chrome::css(chrome::APP_BG_DARK)),
+    };
+    let glass = format!(
+        "background-color: {fill}; background-image: linear-gradient({tint}, {tint}); box-shadow: inset 0 1px {hi}, inset 0 0 0 1px {hair};",
+        fill = chrome::css(chrome::GLASS_FILL),
+        tint = chrome::css(chrome::GLASS_TINT),
+        hi = chrome::css(chrome::EDGE_HIGHLIGHT),
+        hair = chrome::css(chrome::EDGE_HAIRLINE),
+    );
     let css = format!(
         r#"
-.raku-root {{ background: {canvas}; color: {ink}; }}
-.raku-status {{ min-height: 47px; }}
+.raku-root {{ {bg} color: {on}; font-family: "Google Sans Flex", "Inter", "Noto Sans", sans-serif; }}
+.raku-status {{ min-height: 47px; padding: 0 26px; color: {status}; }}
+.raku-status-time {{ font-weight: 600; font-size: 16px; font-feature-settings: "tnum"; }}
+.raku-ember {{ background: #000000; border-radius: 999px; min-height: 34px; min-width: 120px; }}
 .raku-page {{ padding: 0; }}
-.raku-icon {{ background: transparent; border: none; box-shadow: none; min-width: 78px; min-height: 84px; padding: 4px; border-radius: 18px; }}
-.raku-icon:hover {{ background: {accent_soft}; }}
-.raku-icon-label {{ font-size: 12px; color: {ink}; }}
-.raku-search-pill {{ background: {raised}; border-radius: 18px; min-height: 36px; min-width: 112px; padding: 0 14px; border: none; box-shadow: 0 1px 1.5px rgba(43,41,38,0.10); }}
-.raku-page-dot {{ background: {ink}; border-radius: 3px; min-width: 6px; min-height: 6px; margin-top: 4px; margin-bottom: 4px; }}
-.raku-folder-tile {{ background: {raised}; border-radius: 14px; padding: 6px; }}
-.raku-dock {{ background: {raised}; border-radius: 32px; padding: 12px; min-height: 92px; box-shadow: 0 8px 24px rgba(43,41,38,0.12); }}
-.raku-folder {{ background: {raised}; border-radius: 32px; padding: 18px; }}
-.raku-folder-title {{ font-weight: 650; font-size: 22px; margin-bottom: 8px; }}
+.raku-icon {{ background: none; border: none; box-shadow: none; min-width: 78px; min-height: 84px; padding: 4px; transition: transform 160ms ease-out; }}
+.raku-icon:active {{ transform: scale(0.92); }}
+.raku-icon image {{ -gtk-icon-shadow: 0 1px 3px rgba(0,0,0,0.35); }}
+.raku-icon:focus-visible {{ outline: 2px solid {accent}; outline-offset: 2px; border-radius: 18px; }}
+.raku-icon-label {{ font-size: 12px; font-weight: 500; color: {on}; text-shadow: 0 1px 3px rgba(0,0,0,0.45); }}
+.raku-search-pill {{ {glass} color: {on}; border-radius: 999px; min-height: 36px; min-width: 112px; padding: 0 16px; border: none; }}
+.raku-page-dot {{ background: {on}; border-radius: 3px; min-width: 6px; min-height: 6px; margin-top: 4px; margin-bottom: 4px; }}
+.raku-folder-tile {{ {glass} border-radius: 18px; padding: 6px; }}
+.raku-dock {{ {glass} border-radius: {panel}px; padding: 12px; min-height: 84px; }}
+.raku-folder, .raku-folder > contents {{ {glass} border-radius: {folder}px; padding: 18px; color: {on}; }}
+.raku-folder-title {{ font-weight: 600; font-size: 22px; margin-bottom: 8px; }}
 .raku-shelf-placeholder {{ font-size: 34px; font-weight: 700; margin: 24px; }}
 "#,
-        canvas = palette.canvas.to_hex(),
-        ink = palette.ink.to_hex(),
-        raised = palette.surface_raised.to_hex(),
-        accent_soft = palette.accent_soft.to_hex(),
+        on = chrome::css(chrome::ON_WALLPAPER),
+        status = chrome::css(status_ink),
+        accent = chrome::css(chrome::ACCENT_DARK),
+        panel = chrome::RADIUS_PANEL,
+        folder = chrome::RADIUS_FOLDER,
     );
     let provider = CssProvider::new();
     provider.load_from_data(&css);

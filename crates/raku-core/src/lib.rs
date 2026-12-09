@@ -36,6 +36,7 @@ pub mod dynamic;
 pub mod edit;
 pub mod ember;
 pub mod haptics;
+pub mod icons;
 pub mod kbd;
 pub mod layout;
 pub mod lock;
