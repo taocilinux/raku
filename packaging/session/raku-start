@@ -10,4 +10,8 @@ dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP
   ADW_DEBUG_COLOR_SCHEME GDK_BACKEND MOZ_ENABLE_WAYLAND QT_QPA_PLATFORM 2>/dev/null
 systemctl --user restart xdg-desktop-portal 2>/dev/null
 command -v phosh-osk-stevia >/dev/null && phosh-osk-stevia &
-exec /usr/local/bin/raku
+# Restart the shell if it exits (crash or `pkill raku` after an update); the session only ends when phoc does.
+while :; do
+  /usr/local/bin/raku
+  sleep 0.5
+done
