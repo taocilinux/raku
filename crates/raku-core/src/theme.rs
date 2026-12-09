@@ -187,6 +187,95 @@ impl Palette {
     }
 }
 
+/// Glass chrome and app-icon palette (design §1.1, §1.6). Chrome means the
+/// shell surfaces over the wallpaper: dock, search pill, folders, widgets,
+/// Quick deck, notification cards. App windows stay opaque.
+pub mod chrome {
+    use super::Color;
+
+    /// Glass fill, drawn over [`GLASS_TINT`].
+    pub const GLASS_FILL: Color = Color::rgba(255, 255, 255, 38);
+    /// Dark blue tint under the fill; keeps white text readable on a bright
+    /// wallpaper. Follows the wallpaper (the shipped one is blue).
+    pub const GLASS_TINT: Color = Color::rgba(4, 14, 44, 66);
+    /// Pressed or selected glass.
+    pub const GLASS_STRONG: Color = Color::rgba(255, 255, 255, 71);
+    /// 1 pt top edge highlight.
+    pub const EDGE_HIGHLIGHT: Color = Color::rgba(255, 255, 255, 97);
+    /// 1 pt hairline around glass.
+    pub const EDGE_HAIRLINE: Color = Color::rgba(255, 255, 255, 23);
+    /// Text and glyphs on the wallpaper.
+    pub const ON_WALLPAPER: Color = Color::rgb(255, 255, 255);
+    pub const ON_WALLPAPER_SECONDARY: Color = Color::rgba(255, 255, 255, 184);
+    /// The one accent: switches, sliders, selection.
+    pub const ACCENT_DARK: Color = Color::rgb(0x5A, 0xA9, 0xFF);
+    pub const ACCENT_LIGHT: Color = Color::rgb(0x0A, 0x62, 0xD6);
+    pub const APP_BG_DARK: Color = Color::rgb(0x10, 0x14, 0x1A);
+    pub const APP_CARD_DARK: Color = Color::rgb(0x1A, 0x20, 0x28);
+    pub const APP_BG_LIGHT: Color = Color::rgb(0xF2, 0xF4, 0xF8);
+    pub const APP_CARD_LIGHT: Color = Color::rgb(0xFF, 0xFF, 0xFF);
+
+    /// Radii in pt; nested surfaces use `outer - padding`.
+    pub const RADIUS_WIDGET: f64 = 28.0;
+    pub const RADIUS_PANEL: f64 = 34.0;
+    pub const RADIUS_FOLDER: f64 = 36.0;
+    pub const RADIUS_CARD: f64 = 30.0;
+
+    /// Shared app-icon palette: every first-party icon uses 2 to 4 of these.
+    pub const ICON_PALETTE: [Color; 7] = [
+        Color::rgb(0x1A, 0x73, 0xE8),
+        Color::rgb(0xEA, 0x43, 0x35),
+        Color::rgb(0xFB, 0xBC, 0x04),
+        Color::rgb(0x34, 0xA8, 0x53),
+        Color::rgb(0x5F, 0x63, 0x68),
+        Color::rgb(0xE8, 0xEA, 0xED),
+        Color::rgb(0xFF, 0xFF, 0xFF),
+    ];
+
+    /// CSS `rgba()` (GTK CSS takes this everywhere).
+    pub fn css(c: Color) -> String {
+        format!("rgba({},{},{},{:.3})", c.r, c.g, c.b, c.a as f64 / 255.0)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn white_text_reads_on_glass_over_shipped_wallpaper() {
+            let over = |top: Color, bottom: Color| {
+                let a = top.a as f64 / 255.0;
+                let mix = |t: u8, b: u8| (t as f64 * a + b as f64 * (1.0 - a)).round() as u8;
+                Color::rgb(
+                    mix(top.r, bottom.r),
+                    mix(top.g, bottom.g),
+                    mix(top.b, bottom.b),
+                )
+            };
+            // Mid blue, like the shipped wallpaper. Glass alone cannot carry
+            // white text on a near-white wallpaper; labels add a shadow there.
+            let mid = Color::rgb(0x2A, 0x6F, 0xD8);
+            let bg = over(GLASS_FILL, over(GLASS_TINT, mid));
+            assert!(
+                ON_WALLPAPER.contrast_ratio(bg) >= 4.5,
+                "{}",
+                ON_WALLPAPER.contrast_ratio(bg)
+            );
+        }
+
+        #[test]
+        fn accents_meet_aa_on_app_backgrounds() {
+            assert!(ACCENT_LIGHT.contrast_ratio(APP_CARD_LIGHT) >= 4.5);
+            assert!(ACCENT_DARK.contrast_ratio(APP_BG_DARK) >= 4.5);
+        }
+
+        #[test]
+        fn css_format() {
+            assert_eq!(css(GLASS_TINT), "rgba(4,14,44,0.259)");
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

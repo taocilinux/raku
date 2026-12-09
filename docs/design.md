@@ -21,7 +21,7 @@ Units: **pt** = logical px (output scale applied by the compositor). Springs are
 | # | Decision |
 |---|---|
 | G1 | Raku is an **alternative handheld shell**, a client of `glaze-compositor` in the **Handheld** profile from `convergence.md` (D1). `[shell] handheld = "raku" \| "tilesde"` in the Taoci config; `glaze-session` starts one. Both share compositor policy, `glaze-touch`, `glaze-dock`, OSK protocols, notifications server, session lock. |
-| G2 | Feel: modern, fluid, glassy, rounded, spring-driven, big type. Identity: **Taoci glaze over paper**: a fired-ceramic glaze metaphor (translucent tinted glass on cream/terracotta paper), serif display numerals, warm ink, grain. No Apple assets, fonts, icon shapes, names or wallpapers. |
+| G2 | Feel: modern, fluid, glassy, rounded, spring-driven. Look: Google's design language (Material 3, Pixel) for structure, type and app icons, with the glass chrome and spring feel of Chinese phones (HyperOS, ColorOS, OriginOS). Minimal: if an element does not help someone use the phone, it goes. No Apple or Google assets, logos, wallpapers or non-free fonts. |
 | G3 | New theme family **Glaze Glass** (`ThemeFamily::Glass` in `glaze-design`). Desktop keeps Clay/Classic. `decisions.md` says "no blur" for the desktop style; Glass is **mobile-only** and needs **ADR-00xx-raku-glass** plus user approval (open decision O1). Every Glass surface has an opaque **paper** fallback that is the default on software rendering. |
 | G4 | Shell UI: GTK4 + gtk4-layer-shell (`decisions.md` Q2), app `apps/raku`. Everything gesture-driven or frame-critical (app open/close, switcher, home-bar, sheet reveal transforms, materials/blur, rotation) runs **inside the compositor**, so GTK frame drops never drop a gesture frame. |
 | G5 | Own keyboard **`glaze-keys`** (input-method-v2 + virtual-keyboard-v1 + layer-shell) because the design needs a predictive row, emoji, space-bar cursor and key balloons. squeekboard (convergence D7) stays the fallback and the TilesDE keyboard. |
@@ -47,16 +47,17 @@ Implemented as `glaze-design::dynamic` (pure Rust, unit tested on macOS).
 | Cost / cache | ≤ 30 ms per wallpaper change on a Cortex-A72 **(verify)**; cached by wallpaper SHA-256 in `~/.cache/glaze/dyncolor/`. |
 | Publish | `org.freedesktop.appearance` `accent-color` and `color-scheme` through the Taoci settings portal backend (convergence §6), so GTK/libadwaita apps follow. |
 
-Static fallback palette (Glass, used when dynamic colour is off):
+Static fallback palette (used when dynamic colour is off; values from the glass design pack, `raku-core::theme::chrome`):
 
 | Role | Light | Dark |
 |---|---|---|
-| `material_tint` | `#F5F2EA` (cream) | `#1E1B18` (warm ink) |
-| `text_primary` | `#2B2926` | `#F3EFE6` |
-| `text_secondary` | `#6E675D` | `#B4AC9F` |
-| `accent` / `accent_text` | `#D97757` / `#2B1A12` | `#E8906F` / `#2B1A12` **(verify 4.5:1)** |
-| `separator` | `#3A373326` | `#F3EFE622` |
-| `glaze_rim` (1 pt top highlight) | `#FFFFFF8C` | `#FFFFFF1F` |
+| App background / card | `#F2F4F8` / `#FFFFFF` | `#10141A` / `#1A2028` |
+| Text on wallpaper | `#FFFFFF`, secondary 72 % | same |
+| `accent` | `#0A62D6` | `#5AA9FF` |
+| Glass fill over tint | `rgba(255,255,255,0.15)` over `rgba(4,14,44,0.26)` | same |
+| Glass edge | 1 pt top highlight 38 % white, 1 pt hairline 9 % white | same |
+
+One accent only, for switches, sliders and selection. Red (destructive) and green (success) stay separate. The glass tint follows the wallpaper: the shipped blue wallpaper gets a dark blue tint, a warm wallpaper needs a warm one. The tint is what keeps white text readable on a bright wallpaper, never remove it.
 
 Scheme: `light | dark | auto`. Auto = `iio-sensor-proxy` `LightLevel` with hysteresis (dark below 15 lux for 60 s, light above 60 lux) when a sensor exists, else a sunrise/sunset table from the time zone (no network, no geoclue by default). Wallpapers carry light/dark variants (existing manifest); the switch crossfades 400 ms.
 
@@ -87,8 +88,8 @@ Budget rule: **live blur ≤ 25 % of the GPU frame budget**, at most 2 live mate
 
 ### 1.3 Icon mask and grid
 
-- Mask: **superellipse** |x|^n + |y|^n = 1, **n = 4.6** (a Glaze-specific shoulder: rounder than a rounded square, not a copy of any vendor curve). Corner extent ≈ 0.225 · size. Rendered from one 256² signed-distance texture in the atlas, so any size and the open/close morph use one shader.
-- Tile finish ("taoci-fired"): 1 pt `glaze_rim` top inner highlight, plus a 1.5 pt **hard warm offset** below (ink 10 % light / black 28 % dark): the cut-paper offset from desktop Clay carried into mobile.
+- No mask and no tile. An app icon is the shape itself (§1.6); the cell only sets its keyline box.
+- Touch feedback is a press scale to 0.92 on the `press` spring, never a highlight plate.
 
 | Device class (short side) | Cols x rows | Icon | Label | Side margin | Dock |
 |---|---|---|---|---|---|
@@ -101,11 +102,11 @@ Cell width = (W − 2·margin)/cols; row pitch = (grid height)/rows, min icon + 
 
 ### 1.4 Typography
 
-Inter 4 (OFL; opsz axis, "Display" cut ≥ 20 pt) for UI, **Source Serif 4** (OFL) for display numerals (lock clock, Ember timers, widget hero numbers): the serif clock is already the desktop taskbar's signature. Fallback chain: Inter → Cantarell → Noto Sans (metrics compatible within ±3 % x-height); Source Serif 4 → Noto Serif. Tabular figures (`tnum`) everywhere numbers change. Tracking (Inter dynamic metrics): `t(em) = −0.0223 + 0.185·e^(−0.1745·size)`.
+Google Sans Flex (OFL **(verify licence before shipping)**) for everything, Inter as the fallback, then Noto Sans. One family: numerals use the same face with tabular figures (`tnum`) wherever numbers change. No serif display face.
 
 | Style | Size/line (pt) | Weight | Tracking | Use |
 |---|---|---|---|---|
-| Hero (serif) | 88/88 | 600 | −0.02 | lock clock |
+| Hero | 88/88 | 400 | −0.02 | lock clock (stacked two lines, light weight) |
 | Display | 56/60 | 600 | −0.022 | Ember expanded timer, widget hero |
 | Large title | 34/40 | 700 | −0.022 | app/page headers |
 | Title 1 / 2 / 3 | 28/34, 22/28, 20/26 | 700 / 650 / 600 | −0.021 / −0.018 / −0.017 | sheets, sections |
@@ -130,15 +131,25 @@ Radii: display corner `R_d` from the device TOML (`panel_corner_radius_pt`, VM 0
 
 ### 1.6 Icon rules and first icon set
 
-Rules:
-1. 1024² master, keylines: circle 840, square 760, portrait 680x840, landscape 840x680; glyph optical weight checked at 29/40/60/72 pt.
-2. Two layers (plate + glyph), optional third (mid) for 2–3 pt tilt parallax on lift. SVG only, `glaze-icon` manifest: plate colour ramp, glyph, variants.
-3. Glyph language descends from the desktop ink icons: geometric shapes, 1.75 pt stroke at 60 pt (scales), round caps; shapes from the Taoci vocabulary (arches, circles, blobs). No photoreal, no gradient beyond one 8 % L top-to-bottom plate tint.
-4. Variants auto-built: light, dark (plate L 0.22, glyph keeps hue), tinted (glyph luminance mapped onto `accent`), mono (accessibility / e-ink).
-5. Third-party icons are **never redrawn**: they sit at 78 % on a plate tinted from their mean colour (dynamic `plate` fallback). Brand icons (Firefox, Thunderbird, LibreOffice, VLC, KeePassXC…) keep their own artwork.
-6. Provenance in `assets/LICENSE.md`; audit with the logo-audit scripts (16 px, one-colour).
+The rule: an icon is a flat shape you can recognise in one glance, in solid colours only, with no tile behind it, no gradient and no gloss. If it needs a gradient or a highlight to read, the shape is wrong.
 
-First set (24, `assets/icons/mobile/`): Files, Settings, Terminal, Camera, Photos, Clock, Calendar, Notes, Music, Calculator, Weather, Messages, Contacts, Software, Text Editor, Documents, System Monitor, Recorder, Maps, Mail (generic, used only when no branded client), Browser (generic), Shelf, Search, Taoci (arches). Folder plate and widget placeholder art included.
+1. Style follows Google's product icons: simple geometric shapes, rounded joins, 2 to 4 solid colours from one shared palette so the set matches: blue `#1A73E8`, red `#EA4335`, yellow `#FBBC04`, green `#34A853`, grey `#5F6368`, light `#E8EAED`, white. No outlines-only glyphs, no black tiles (the dark Terminal tile in early mockups is the example of what not to do).
+2. 48-unit grid, shapes inside a 40-unit live area, SVG only. Checked at 16 px and in one colour before it ships.
+3. Labels sit under the icon in white with a soft shadow for legibility on the wallpaper.
+4. Third-party icons are never redrawn and never put on a plate; they show as shipped.
+5. Provenance in `assets/LICENSE.md`.
+
+First set (24, `assets/icons/mobile/`): Files, Settings, Terminal, Camera, Photos, Clock, Calendar, Notes, Music, Calculator, Weather, Messages, Contacts, Software, Text Editor, Documents, System Monitor, Recorder, Maps, Mail, Browser, Phone, Video, Taoci (arches). Folders are glass (chrome), not icons.
+
+### 1.7 Status bar and app chrome
+
+From the clock mockup (`docs/mockups/png/13-clock.png`), layout only:
+
+- Status bar 47 pt: time left (Headline, tabular), Ember centred under the camera cutout (black pill, shows a running Live task such as a timer), signal, Wi-Fi and battery right as solid glyphs.
+- Large title 34/40 bold at the top of an app page, a single trailing action (`+`) in the accent colour, collapsing to a 17 pt bar on scroll.
+- Lists: name over a secondary line, value right-aligned, hairline separators inset to the text.
+- Bottom tab bar: 4 destinations max, solid glyph over a 12 pt label, active tab in the accent colour, others secondary. A hairline divides it from content.
+- Home bar 134x5 pt, centred 8 pt above the bottom edge.
 
 ---
 
@@ -183,7 +194,7 @@ Last page. Categories from desktop-entry `Categories` (main + additional), in or
 | Jiggle | rotation ±1.6°, period 260 ms, random phase per icon, alternating direction, plus 0.5 pt vertical bob. Reduced motion: no jiggle, a static 2 pt outline and "–" badges. |
 | Drag | lifted icon scale 1.12, level-3 shadow, follows finger with zero lag (compositor-free, GTK transform). Neighbours reflow with spring `reflow` (0.32, 0.82). |
 | Page edge | hover within 24 pt of a side for 600 ms → page flip. |
-| Folder | hover on an icon 400 ms → target scales 1.15 and its plate merges; drop creates a folder named after the shared category. |
+| Folder | hover on an icon 400 ms → target scales 1.15 and a glass folder forms under it; drop creates a folder named after the shared category. |
 | Widgets | "+" opens a gallery sheet; drop snaps to the widget's cell span; reflow solver in `raku-core::layout` (first-fit with push, tested). |
 | Exit | Done button, home gesture, or tap empty space. Layout written to `~/.config/glaze/mobile-home.toml` (versioned schema). |
 
@@ -194,7 +205,7 @@ Last page. Categories from desktop-entry `Categories` (main + additional), in or
 ### 3.1 Lock screen
 
 - Client: `raku --lock` over `ext-session-lock-v1` (already served, `handlers/session_lock.rs`), one lock surface per output. PAM (`pam_unix`, optional `fprintd`), never a fake fullscreen window.
-- Layout: date Headline at 64 pt from top, hero clock (serif 88/88) below it, coloured `label_on_wallpaper`; up to 3 notification stacks at the bottom; torch and camera quick buttons 50 pt pills at bottom corners (long-press 250 ms + `light` haptic).
+- Layout: date Headline at 64 pt from top, hero clock (88/88 light, stacked) below it, coloured `label_on_wallpaper`; up to 3 notification stacks at the bottom; torch and camera quick buttons 50 pt pills at bottom corners (long-press 250 ms + `light` haptic).
 - Unlock: swipe up from the bottom (home-bar gesture); progress drives the wallpaper blur-in and clock lift; PIN pad on `glass.thick`, 4x3 keys 78 pt circles. Wrong PIN: horizontal shake 3 cycles, 8 pt, spring (0.25, 0.3) (reduced motion: red text only).
 - Wake latency: power button → first lit frame ≤ 100 ms: the lock surface's last buffer is kept, DPMS on, no re-render needed.
 
@@ -305,15 +316,18 @@ Phone portrait key geometry (390 pt wide reference, scales with width):
 | Token | (response, ζ) | Overshoot | Use |
 |---|---|---|---|
 | `default` | 0.35, 1.0 | 0 | most UI |
-| `open` | 0.40, 0.86 | 0.5 % | app open from icon (matches TilesDE 4.2/0.38 ≈ 0.4 s, ζ 0.8) |
-| `close` | 0.38, 0.88 | 0.3 % | to icon / switcher |
-| `sheet` | 0.42, 0.92 | 0.1 % | notifications, Quick deck, search |
-| `page` | 0.30, 1.0 | 0 | page snap, scrub |
-| `press` | 0.16, 1.0 | 0 | icon press darken 18 %, scale 0.96 |
+| `open` | 0.46, 0.86 | 0.5 % | app open from icon (shared-element rect morph) |
+| `close` | 0.40, 0.90 | 0.15 % | to icon / switcher, back |
+| `sheet` | 0.50, 0.70 | 4.6 % | notifications, Quick deck release (visible settle) |
+| `page` | 0.42, 1.0 | 0 | page snap, scrub |
+| `press` | 0.22, 0.70 | 0 | touch-down: icons scale 0.92, sliders 1.04 |
 | `reflow` | 0.32, 0.82 | 1 % | edit-mode neighbours |
 | `ember` | 0.45, 0.76 | 2.5 % | Ember shape |
 | `kbd` | 0.38, 1.0 | 0 | keyboard + app resize |
 | `rotate` | 0.45, 1.0 | 0 | rotation |
+| `folder` | 0.42, 0.70 | 4.6 % | folder open and close |
+| `unlock` | 0.55, 0.90 | 0.15 % | lock screen to home |
+| `recents` | 0.45, 0.88 | 0.3 % | switcher entry, card snap, dismiss |
 
 `[motion] speed` scales response; `style = snappy` 0.65x; reduced motion: all springs instant, open/close become a 150 ms crossfade (orientation only), no jiggle, no parallax, no Ember overshoot.
 
@@ -337,7 +351,7 @@ Inputs: icon rect I = (iₓ, i_y, i_w, i_h) and corner r_i = 0.225·i_w from the
 | Content scale | s(p) = C_w(p) / W (uniform; no stretching) |
 | Content placement | x = C_x, y = C_y + (C_h − s·H)/2, size s·W x s·H, clipped to C (shows the app's vertical centre band early) |
 | Icon glyph | drawn centred in C at constant size i_w, α_i = 1 − smoothstep(0, 0.35, p) |
-| Splash | before the first client buffer: fill C with the splash colour (`X-Glaze-SplashColor` or icon plate mean) |
+| Splash | before the first client buffer: fill C with the splash colour (`X-Glaze-SplashColor` or the icon's main colour) |
 | First buffer | toplevel matched by `xdg-activation-v1` token; content α = smoothstep over 120 ms wall time, independent of p |
 | Home layer | scale lerp(1, 1.06, p) about the icon centre, α = 1 − smoothstep(0, 0.6, p); wallpaper scale 1 → 1.03 |
 
@@ -531,8 +545,8 @@ Mobile is milestone **M6** (`decisions.md` Q6): desktop priorities win, and phas
 | GTK4 on llvmpipe too slow for 60 Hz home paging at 828x1792 | medium | home jank in VM | compositor-side transforms for gestures; GTK renders only content; fall back to page-texture snapshot during flicks. |
 | Smithay 0.7 API gaps (plane flags, syncobj, presentation, custom shader offscreen) | medium | scheduling/scanout delayed | (verify) items listed; keep Smithay bump in a separate ADR; features degrade (no scanout = composite). |
 | input-method-v2 limits (no cursor move, popup placement) | known | weaker cursor/selection UX | virtual-keyboard arrow keys; loupe in apps (GTK native, `glaze-paper::Loupe`). |
-| Third-party apps ignore accent/dark portal or render tiny on phones | high | inconsistent look | convergence form-factor hints and compat scaling; plate fallback for icons. |
-| Look reads as an iOS clone (trademark/trade-dress) | medium | legal and identity | own mask n = 4.6, serif numerals, Taoci warmth harmonisation, grain, hard offsets, own names; no Apple fonts, glyphs or wallpapers; design review against this list per phase. |
+| Third-party apps ignore accent/dark portal or render tiny on phones | high | inconsistent look | convergence form-factor hints and compat scaling; their icons show as shipped. |
+| Look reads as a copy of Pixel, iOS or a CN skin (trade dress) | medium | legal and identity | own icon drawings (style borrowed, no shapes traced), own names, no vendor fonts, glyphs, logos or wallpapers; design review against this list per phase. |
 | Two handheld shells (TilesDE + Raku) double maintenance | high | slower progress | shared compositor policy, touch, dock, services; shells contain only UI; one default chosen by the user. |
 | RAM on 4 GB phones with GTK shell + OSK + docked desktop shell | medium | OOM kills | budgets §6.9 measured in GM9; drop warm-hold of the desktop shell (convergence §2). |
 | feedbackd event names / device support vary | medium | no haptics | haptics optional; Taoci theme file; silent fallback. |
@@ -586,7 +600,7 @@ The compositor uses the kawase parameters in 1.2. Mockups approximate each tier 
 | Background | `paper` `#F5F2EA` light, `#1E1B18` dark; raised sheet `#FBF9F4` (dark `#2B2926`) with level-1 shadow |
 | Large title | Large title style at y 91 (baseline row under a 44 pt nav row), x 24; right nav button 48x44 at x 318 |
 | Search field | 342x40, radius 20, fill ink 8 % |
-| Grouped list | radius 22, row 52 (hit target ≥ 48 kept), icon plate 30 pt (same mask), separator inset to text start |
+| Grouped list | radius 22, row 52 (hit target ≥ 48 kept), solid icon 30 pt in its own colour, no plate, separator inset to text start |
 | Tab bar | 56 high at y 754 + 34 home band, raised paper, 1 pt top separator; icon 24 + Micro label; active tint `accent` |
 | FAB | 64 circle, `accent`, level-3 shadow, 22 pt right margin, y 678 |
 | Phone keypad | keys 78 circles, x pitch 102 (margin 54), y pitch 92 from y 224; call key 78 green `#3FA76A` |
@@ -604,4 +618,4 @@ Status bar 32 pt (time x 48, icons end x 786). Margin 48, 6 cols (cell 123), ico
 
 ### 11.6 Mockup status
 
-Fonts Inter and Source Serif 4 are not installed on the authoring host; mockups fall back (Helvetica Neue, Georgia). Metrics (pt sizes, line heights, tracking) are exact; glyph shapes differ. Icon art is original (`build.py`), wallpaper `wallpaper.svg` is original ("Tidepool").
+Fonts in the older mockups (Inter, Source Serif 4) are not installed on the authoring host; mockups fall back (Helvetica Neue, Georgia). Metrics (pt sizes, line heights, tracking) are exact; glyph shapes differ. Icon art is original (`build.py`), wallpaper `wallpaper.svg` is original ("Tidepool").

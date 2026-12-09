@@ -649,3 +649,29 @@ are external (`docs/external/`, no claim without a run). GTK app shell
 (`apps/raku`, `gtk`, compile-verified only, no GTK4 here) renders home.
 
 ALL MILESTONES DONE
+
+## Look pass (2026-12-09) — in progress
+
+Visual language reset to Xavi's rules (`docs/design.md` §1, §1.6, §1.7, §5.1):
+Google structure and icons, CN-phone glass chrome and springs, minimal.
+
+- Icons: 24 flat templates in `assets/icons/mobile/` (`scripts/gen-icons.py`),
+  no tile, no gradient, no gloss, small radii and square caps. Colours are role
+  tokens filled from the wallpaper, matugen style (`raku-core::icons`:
+  primary, secondary, tertiary at hue +60°, on). The Taoci icon is the brush
+  mark from taoci-site's favicon. `Plate` is gone from `raku-core::apps`.
+- Springs: open, close, sheet, page and press retuned and folder, unlock and
+  recents added, from the glass design pack (`raku-core::motion`).
+- Chrome tokens: `raku-core::theme::chrome` (glass fill over tint, edge
+  highlight, one accent, radii).
+- Shell: wallpaper background, themed icons, glass dock, search and folders,
+  status bar with time, Ember slot and status glyphs, status ink from
+  `label_on_wallpaper_top`, press scale 0.92, icon shadow.
+- Wallpapers: four flat SVGs in `assets/wallpapers/` (`scripts/gen-wallpapers.py`).
+
+Not verified: the GTK shell is compile-checked only (stub pkg-config, no
+GTK4 here, ari offline), never run. Known weak spot: on busy multicolour
+wallpapers a themed icon can sit on a band of its own hue (waves: red icons on
+the red band); the shadow helps but does not fix it. Dynamic colour still seeds
+grey wallpapers with terracotta and applies Taoci warmth; that predates this pass.
+Google Sans Flex licence to verify before shipping it.

@@ -54,16 +54,16 @@ pub const SNAPPY_SPEED: f64 = 0.65;
 pub const REDUCED_MOTION_CROSSFADE_MS: u64 = 150;
 
 pub const DEFAULT: SpringParams = SpringParams::new(0.35, 1.0);
-/// App open from icon; overshoot 0.5 %.
-pub const OPEN: SpringParams = SpringParams::new(0.40, 0.86);
-/// Close to icon / switcher; overshoot 0.3 %.
-pub const CLOSE: SpringParams = SpringParams::new(0.38, 0.88);
-/// Notifications, Quick deck, search; overshoot 0.1 %.
-pub const SHEET: SpringParams = SpringParams::new(0.42, 0.92);
+/// App open from icon (shared-element rect morph); overshoot 0.5 %.
+pub const OPEN: SpringParams = SpringParams::new(0.46, 0.86);
+/// Close to icon / switcher, back; overshoot 0.1 %.
+pub const CLOSE: SpringParams = SpringParams::new(0.40, 0.90);
+/// Notifications, Quick deck release; overshoot 4.5 % (the visible settle of CN phones).
+pub const SHEET: SpringParams = SpringParams::new(0.50, 0.70);
 /// Page snap, scrub.
-pub const PAGE: SpringParams = SpringParams::new(0.30, 1.0);
-/// Icon press (darken 18 %, scale 0.96).
-pub const PRESS: SpringParams = SpringParams::new(0.16, 1.0);
+pub const PAGE: SpringParams = SpringParams::new(0.42, 1.0);
+/// Touch-down: icons scale to 0.92, sliders 1.04.
+pub const PRESS: SpringParams = SpringParams::new(0.22, 0.70);
 /// Edit-mode neighbours; overshoot 1 %.
 pub const REFLOW: SpringParams = SpringParams::new(0.32, 0.82);
 /// Ember shape; overshoot 2.5 %.
@@ -72,9 +72,15 @@ pub const EMBER: SpringParams = SpringParams::new(0.45, 0.76);
 pub const KBD: SpringParams = SpringParams::new(0.38, 1.0);
 /// Rotation.
 pub const ROTATE: SpringParams = SpringParams::new(0.45, 1.0);
+/// Folder open and close; overshoot 4.5 %.
+pub const FOLDER: SpringParams = SpringParams::new(0.42, 0.70);
+/// Lock screen to home; overshoot 0.1 %.
+pub const UNLOCK: SpringParams = SpringParams::new(0.55, 0.90);
+/// Switcher entry, card snap, dismiss; overshoot 0.3 %.
+pub const RECENTS: SpringParams = SpringParams::new(0.45, 0.88);
 
 /// All tokens, stable order (tests).
-pub const ALL: [(&str, SpringParams); 10] = [
+pub const ALL: [(&str, SpringParams); 13] = [
     ("default", DEFAULT),
     ("open", OPEN),
     ("close", CLOSE),
@@ -85,6 +91,9 @@ pub const ALL: [(&str, SpringParams); 10] = [
     ("ember", EMBER),
     ("kbd", KBD),
     ("rotate", ROTATE),
+    ("folder", FOLDER),
+    ("unlock", UNLOCK),
+    ("recents", RECENTS),
 ];
 
 /// Settled tolerances (design §5.1).
@@ -366,16 +375,19 @@ mod tests {
     #[test]
     fn spring_tokens_match_design() {
         assert_eq!(DEFAULT, SpringParams::new(0.35, 1.0));
-        assert_eq!(OPEN, SpringParams::new(0.40, 0.86));
-        assert_eq!(CLOSE, SpringParams::new(0.38, 0.88));
-        assert_eq!(SHEET, SpringParams::new(0.42, 0.92));
-        assert_eq!(PAGE, SpringParams::new(0.30, 1.0));
-        assert_eq!(PRESS, SpringParams::new(0.16, 1.0));
+        assert_eq!(OPEN, SpringParams::new(0.46, 0.86));
+        assert_eq!(CLOSE, SpringParams::new(0.40, 0.90));
+        assert_eq!(SHEET, SpringParams::new(0.50, 0.70));
+        assert_eq!(PAGE, SpringParams::new(0.42, 1.0));
+        assert_eq!(PRESS, SpringParams::new(0.22, 0.70));
         assert_eq!(REFLOW, SpringParams::new(0.32, 0.82));
         assert_eq!(EMBER, SpringParams::new(0.45, 0.76));
         assert_eq!(KBD, SpringParams::new(0.38, 1.0));
         assert_eq!(ROTATE, SpringParams::new(0.45, 1.0));
-        assert_eq!(ALL.len(), 10);
+        assert_eq!(FOLDER, SpringParams::new(0.42, 0.70));
+        assert_eq!(UNLOCK, SpringParams::new(0.55, 0.90));
+        assert_eq!(RECENTS, SpringParams::new(0.45, 0.88));
+        assert_eq!(ALL.len(), 13);
     }
 
     #[test]
@@ -395,11 +407,13 @@ mod tests {
         // GM0 acceptance: overshoot of `open` = 0.5 % ± 0.1.
         let o = overshoot_fraction(OPEN);
         assert!((o - 0.005).abs() < 0.001, "overshoot={o}");
-        // reflow overshoot 1 %, ember 2.5 %, close 0.3 %, sheet 0.1 %.
+        // reflow 1 %, ember 2.5 %, close 0.15 %, sheet and folder 4.6 %, unlock 0.15 %.
         assert!((overshoot_fraction(REFLOW) - 0.01).abs() < 0.002);
         assert!((overshoot_fraction(EMBER) - 0.025).abs() < 0.002);
-        assert!((overshoot_fraction(CLOSE) - 0.003).abs() < 0.001);
-        assert!((overshoot_fraction(SHEET) - 0.001).abs() < 0.0005);
+        assert!((overshoot_fraction(CLOSE) - 0.0015).abs() < 0.001);
+        assert!((overshoot_fraction(SHEET) - 0.046).abs() < 0.002);
+        assert!((overshoot_fraction(FOLDER) - 0.046).abs() < 0.002);
+        assert!((overshoot_fraction(UNLOCK) - 0.0015).abs() < 0.001);
     }
 
     #[test]
@@ -486,7 +500,7 @@ mod tests {
     fn speed_scaling() {
         assert_eq!(OPEN.scaled(SNAPPY_SPEED).response, OPEN.response * 0.65);
         assert_eq!(OPEN.scaled(1.0), OPEN);
-        assert!((OPEN.omega0() - 2.0 * PI / 0.4).abs() < 1e-12);
+        assert!((OPEN.omega0() - 2.0 * PI / 0.46).abs() < 1e-12);
     }
 
     #[test]

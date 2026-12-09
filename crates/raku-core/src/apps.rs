@@ -2,8 +2,6 @@
 
 use std::path::Path;
 
-use crate::theme::{Color, Palette, ThemeRole};
-
 /// Identifier of a Raku built-in app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum AppId {
@@ -27,52 +25,6 @@ pub enum AppKind {
     Native,
     /// Starts an external program; no page in the shell.
     External,
-}
-
-/// Icon plate colour, taken from the design-token palette (never a hard-coded
-/// colour) so every theme and scheme recolours the grid.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Plate {
-    Accent,
-    Ink,
-    Success,
-    Warning,
-    Danger,
-    Soft,
-    Raised,
-    Muted,
-}
-
-impl Plate {
-    pub const fn role(self) -> ThemeRole {
-        match self {
-            Plate::Accent => ThemeRole::Accent,
-            Plate::Ink => ThemeRole::Ink,
-            Plate::Success => ThemeRole::Success,
-            Plate::Warning => ThemeRole::Warning,
-            Plate::Danger => ThemeRole::Danger,
-            Plate::Soft => ThemeRole::AccentSoft,
-            Plate::Raised => ThemeRole::SurfaceRaised,
-            Plate::Muted => ThemeRole::TextSecondary,
-        }
-    }
-
-    /// Plate fill for `palette`.
-    pub fn fill(self, palette: &Palette) -> Color {
-        palette.get(self.role())
-    }
-
-    /// Glyph colour with at least 4.5:1 contrast on the plate (ink or paper).
-    pub fn glyph(self, palette: &Palette) -> Color {
-        let fill = self.fill(palette);
-        let a = palette.canvas;
-        let b = palette.ink;
-        if fill.contrast_ratio(a) >= fill.contrast_ratio(b) {
-            a
-        } else {
-            b
-        }
-    }
 }
 
 impl AppId {
@@ -128,35 +80,21 @@ impl AppId {
     }
 
     /// Symbolic icon name (Adwaita standard names with a fallback in the view).
+    /// First-party flat icon (`assets/icons/mobile/raku-*.svg`, design §1.6),
+    /// installed as `hicolor/scalable/apps/raku-*.svg`.
     pub const fn icon_name(self) -> &'static str {
         match self {
-            AppId::Phone => "call-start-symbolic",
-            AppId::Messages => "mail-message-new-symbolic",
-            AppId::Settings => "emblem-system-symbolic",
-            AppId::Clock => "alarm-symbolic",
-            AppId::Calculator => "accessories-calculator-symbolic",
-            AppId::Notes => "document-edit-symbolic",
-            AppId::Files => "folder-symbolic",
-            AppId::Weather => "weather-few-clouds-symbolic",
-            AppId::Camera => "camera-photo-symbolic",
-            AppId::Browser => "web-browser-symbolic",
-            AppId::Terminal => "utilities-terminal-symbolic",
-        }
-    }
-
-    pub const fn plate(self) -> Plate {
-        match self {
-            AppId::Phone => Plate::Success,
-            AppId::Messages => Plate::Accent,
-            AppId::Settings => Plate::Muted,
-            AppId::Clock => Plate::Ink,
-            AppId::Calculator => Plate::Warning,
-            AppId::Notes => Plate::Soft,
-            AppId::Files => Plate::Accent,
-            AppId::Weather => Plate::Soft,
-            AppId::Camera => Plate::Raised,
-            AppId::Browser => Plate::Accent,
-            AppId::Terminal => Plate::Ink,
+            AppId::Phone => "raku-phone",
+            AppId::Messages => "raku-messages",
+            AppId::Settings => "raku-settings",
+            AppId::Clock => "raku-clock",
+            AppId::Calculator => "raku-calculator",
+            AppId::Notes => "raku-notes",
+            AppId::Files => "raku-files",
+            AppId::Weather => "raku-weather",
+            AppId::Camera => "raku-camera",
+            AppId::Browser => "raku-browser",
+            AppId::Terminal => "raku-terminal",
         }
     }
 
@@ -484,18 +422,6 @@ mod tests {
         assert!(browser_command(None, "/nonexistent").is_none());
     }
 
-    #[test]
-    fn plates_follow_palette_with_legible_glyphs() {
-        use crate::theme::{ColorScheme, Palette};
-        for scheme in [ColorScheme::Light, ColorScheme::Dark] {
-            let palette = Palette::glass(scheme);
-            for a in AppId::ALL {
-                let fill = a.plate().fill(&palette);
-                let glyph = a.plate().glyph(&palette);
-                assert!(fill.contrast_ratio(glyph) >= 3.0, "{:?}", a);
-            }
-        }
-    }
     #[test]
     fn launch_resolution() {
         use crate::desktop::AppEntry;
