@@ -13,3 +13,5 @@ ssh "$H" 'cd /tmp/raku-inst && sudo install -m755 raku raku-session raku-start /
   && sudo mkdir -p /usr/share/raku/icons/mobile /usr/share/raku/wallpapers \
   && sudo install -m644 icons/*.svg /usr/share/raku/icons/mobile/ \
   && sudo install -m644 wallpapers/*.svg /usr/share/raku/wallpapers/ && echo installed'
+# Xavi: restart greetd after every install so the phone comes back to a fresh login
+ssh "$H" 'sudo systemctl restart greetd'

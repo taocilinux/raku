@@ -76,7 +76,7 @@ fn build_ui(app: &Application) {
     // ---- state --------------------------------------------------------
     let home_path = home_path();
     let registry = scan_apps();
-    let (w, h) = (390.0_f64, 844.0_f64);
+    let (w, h) = monitor_size().unwrap_or((390.0, 844.0));
     let class = DeviceClass::for_size(w, h);
     let metrics = class.metrics(w, h, h - 64.0 - 92.0 - 34.0 - 108.0);
 
@@ -154,24 +154,85 @@ fn build_ui(app: &Application) {
         })
     };
 
-    // ---- paging with 1:1 drag + portable snap -------------------------
+    // ---- paging: 1:1 drag, then a PAGE spring that any new drag grabs mid-flight
+    let page_anim: Rc<RefCell<Option<raku_core::motion::Spring>>> = Rc::new(RefCell::new(None));
+    {
+        let adj = scrolled.hadjustment();
+        let page_anim = page_anim.clone();
+        let state = state.clone();
+        let dots_box = dots_box.clone();
+        let last = Rc::new(RefCell::new(None::<i64>));
+        scrolled.add_tick_callback(move |_, clock| {
+            let now = clock.frame_time();
+            let dt = last
+                .borrow_mut()
+                .replace(now)
+                .map(|p| ((now - p) as f64 / 1e6).clamp(0.0, 0.05))
+                .unwrap_or(0.0);
+            let mut anim = page_anim.borrow_mut();
+            if let Some(sp) = anim.as_mut() {
+                sp.advance(dt);
+                let (x, _) = sp.value();
+                adj.set_value(x);
+                if sp.settled(0.5, 0.05, 60.0) {
+                    adj.set_value(sp.target);
+                    *anim = None;
+                }
+            }
+            drop(anim);
+            // dots follow the nearest page live, not only after the snap
+            let page_w = adj.page_size().max(1.0);
+            let page = (adj.value() / page_w).round().max(0.0) as usize;
+            if page != state.borrow().current_page {
+                state.borrow_mut().current_page = page;
+                render_dots(&state, &dots_box);
+            }
+            glib::ControlFlow::Continue
+        });
+    }
+    let go_to_page = {
+        let adj = scrolled.hadjustment();
+        let page_anim = page_anim.clone();
+        let state = state.clone();
+        Rc::new(move |page: usize, velocity_pt_per_s: f64| {
+            let pages = state.borrow().page_count.max(1);
+            let page_w = adj.page_size().max(1.0);
+            let target = page.min(pages - 1) as f64 * page_w;
+            let mut anim = page_anim.borrow_mut();
+            match anim.as_mut() {
+                Some(sp) if velocity_pt_per_s == 0.0 => sp.retarget(target),
+                _ => {
+                    *anim = Some(raku_core::motion::Spring::with_velocity(
+                        raku_core::motion::PAGE,
+                        adj.value(),
+                        velocity_pt_per_s,
+                        target,
+                    ))
+                }
+            }
+        })
+    };
     {
         let drag = GestureDrag::new();
+        // capture phase so the ScrolledWindow's own pan never runs alongside ours
+        drag.set_propagation_phase(gtk4::PropagationPhase::Capture);
         let state = state.clone();
-        let scrolled = scrolled.clone();
         let adj: Adjustment = scrolled.hadjustment();
-        let render = render.clone();
         let start_val = Rc::new(RefCell::new(0.0_f64));
-        // page the drag started on (snap clamps ±1 page from here, §2.1)
         let start_page = Rc::new(RefCell::new(0_usize));
-        // release-velocity samples for fling projection (§5.3 `project`)
         let tracker = Rc::new(RefCell::new(raku_core::motion::VelocityTracker::new(16)));
+        let claimed = Rc::new(std::cell::Cell::new(false));
         drag.connect_drag_begin({
+            let claimed = claimed.clone();
             let start_val = start_val.clone();
             let start_page = start_page.clone();
             let tracker = tracker.clone();
             let adj = adj.clone();
+            let page_anim = page_anim.clone();
             move |_, _, _| {
+                claimed.set(false);
+                // grab the page where it is, even mid-snap
+                *page_anim.borrow_mut() = None;
                 let v = adj.value();
                 *start_val.borrow_mut() = v;
                 let page_w = adj.page_size().max(1.0);
@@ -185,7 +246,16 @@ fn build_ui(app: &Application) {
             let adj = adj.clone();
             let start_val = start_val.clone();
             let tracker = tracker.clone();
-            move |_, dx, _| {
+            let claimed = claimed.clone();
+            move |g, dx, dy| {
+                if !claimed.get() {
+                    if dx.abs() < 6.0 || dx.abs() < dy.abs() {
+                        return;
+                    }
+                    // a horizontal swipe: take it from the icon buttons
+                    g.set_state(gtk4::EventSequenceState::Claimed);
+                    claimed.set(true);
+                }
                 let base = *start_val.borrow();
                 let upper = (adj.upper() - adj.page_size()).max(0.0);
                 let v = (base - dx).clamp(0.0, upper);
@@ -193,31 +263,50 @@ fn build_ui(app: &Application) {
                 tracker.borrow_mut().push(now_ms(), v);
             }
         });
-        let scrolled_end = scrolled.clone();
-        let tracker = tracker.clone();
-        drag.connect_drag_end(move |_, _, _| {
-            let width = scrolled_end.width().max(1) as f64;
-            let page_w = adj.page_size().max(width);
-            let cur = adj.value();
-            let start = *start_page.borrow();
-            // pt/ms over a trailing 100ms window; compositor-side
-            // `glaze-touch` supersedes this in production (§4.1)
-            let velocity_pt_per_ms = tracker.borrow().velocity(100.0);
-            tracker.borrow_mut().clear();
-            let pages = state.borrow().page_count.max(1);
-            let target = raku_core::motion::snap_page(
-                cur,
-                velocity_pt_per_ms,
-                page_w,
-                start,
-                pages,
-                raku_core::motion::PROJECT_R_NORMAL,
-            );
-            adj.set_value(target as f64 * page_w);
-            state.borrow_mut().current_page = target;
-            render();
+        // release (or an icon button stealing the touch) always lands on a page, never part-way
+        let finish = {
+            let go_to_page = go_to_page.clone();
+            let claimed = claimed.clone();
+            Rc::new(move || {
+                let page_w = adj.page_size().max(1.0);
+                let cur = adj.value();
+                let velocity_pt_per_ms = if claimed.get() { tracker.borrow().velocity(100.0) } else { 0.0 };
+                tracker.borrow_mut().clear();
+                let pages = state.borrow().page_count.max(1);
+                let target = raku_core::motion::snap_page(
+                    cur,
+                    velocity_pt_per_ms,
+                    page_w,
+                    *start_page.borrow(),
+                    pages,
+                    raku_core::motion::PROJECT_R_NORMAL,
+                );
+                go_to_page(target, velocity_pt_per_ms * 1000.0);
+                claimed.set(false);
+            })
+        };
+        drag.connect_drag_end({
+            let finish = finish.clone();
+            move |_, _, _| finish()
         });
+        drag.connect_cancel(move |_, _| finish());
         scrolled.add_controller(drag);
+    }
+    // dev hook: write "+1" or "-1" to $XDG_RUNTIME_DIR/raku-page to page without touch (screenshots)
+    if let Ok(dir) = std::env::var("XDG_RUNTIME_DIR") {
+        let cmd = PathBuf::from(dir).join("raku-page");
+        let go_to_page = go_to_page.clone();
+        let state = state.clone();
+        glib::timeout_add_local(std::time::Duration::from_millis(200), move || {
+            if let Ok(s) = std::fs::read_to_string(&cmd) {
+                let _ = std::fs::remove_file(&cmd);
+                if let Ok(step) = s.trim().parse::<i64>() {
+                    let cur = state.borrow().current_page as i64;
+                    go_to_page((cur + step).max(0) as usize, 0.0);
+                }
+            }
+            glib::ControlFlow::Continue
+        });
     }
 
     // ---- GM3 home-bar recogniser (design §4.1) ----------------------
@@ -289,7 +378,10 @@ fn render_pages(state: &Rc<RefCell<ShellState>>, pages_box: &GtkBox, scrolled: &
     }
     let st = state.borrow();
     let m = st.metrics;
-    let width = scrolled.width().max(1) as f64;
+    let width = match scrolled.width() {
+        w if w > 1 => w as f64,
+        _ => monitor_size().map(|m| m.0).unwrap_or(390.0),
+    };
     let layout = &st.layout;
     let page_count = layout.page_count().max(1) + 1; // + Shelf page (GM7); render home pages + empty shelf slot
     let page_w = width.max(1.0);
@@ -298,10 +390,11 @@ fn render_pages(state: &Rc<RefCell<ShellState>>, pages_box: &GtkBox, scrolled: &
     for page in 0..page_count {
         let grid = Grid::new();
         grid.add_css_class("raku-page");
-        grid.set_width_request(page_w as i32);
-        grid.set_column_spacing(0);
+        grid.set_width_request((page_w - 2.0 * m.margin) as i32);
+        grid.set_column_homogeneous(true);
         grid.set_row_spacing(0);
-        grid.set_column_homogeneous(false);
+        grid.set_margin_start(m.margin as i32);
+        grid.set_margin_end(m.margin as i32);
 
         if page == page_count - 1 {
             // trailing Shelf page placeholder (GM7 implements Shelf)
@@ -309,26 +402,21 @@ fn render_pages(state: &Rc<RefCell<ShellState>>, pages_box: &GtkBox, scrolled: &
             label.add_css_class("raku-shelf-placeholder");
             grid.attach(&label, 0, 0, 1, 1);
         } else {
-            // cell-sized spacers pin exact pt geometry
-            let cell_w = m.cell_width;
-            let spacer_cols = m.cols + 1;
-            for c in 0..spacer_cols {
+            // empty cells keep 4 equal columns even on a sparse page
+            for c in 0..m.cols {
                 let sp = GtkBox::new(Orientation::Vertical, 0);
-                sp.set_width_request(if c == 0 || c == m.cols {
-                    (m.margin + cell_w / 2.0) as i32
-                } else {
-                    cell_w as i32
-                });
-                grid.attach(&sp, c as i32 * 2, 0, 1, 1);
+                sp.set_hexpand(true);
+                grid.attach(&sp, c as i32, m.rows as i32, 1, 1);
             }
             for item in layout.page_items(page) {
                 let cell = item.cell;
                 let widget = item_widget(state, item, &pages_box.clone(), page_w);
+                widget.set_size_request(-1, m.pitch_y as i32);
                 grid.attach(
                     &widget,
-                    (cell.col * 2 + 1) as i32,
-                    (cell.row + 1) as i32,
-                    (item.item.span.w * 2 - 1) as i32,
+                    cell.col as i32,
+                    cell.row as i32,
+                    item.item.span.w as i32,
                     item.item.span.h as i32,
                 );
             }
@@ -405,6 +493,8 @@ fn item_widget(
 
     let label = Label::new(Some(&name));
     label.add_css_class("raku-icon-label");
+    label.set_visible(show_labels());
+    button.set_tooltip_text(Some(&name));
     label.set_max_width_chars(12);
     label.set_ellipsize(gtk4::pango::EllipsizeMode::End);
     inner.append(&label);
@@ -592,7 +682,24 @@ fn seed_layout(metrics: &GridMetrics, registry: &[AppEntry]) -> Layout {
     // built-ins (`AppId::ALL`) resolve at launch time but have no native
     // page yet (GM4+); they aren't seeded so home has no dead icons.
     let ids: Vec<String> = registry.iter().map(|e| e.id.clone()).collect();
-    layout::seed_default(metrics, &ids, "phone")
+    let mut layout = layout::seed_default(metrics, &ids, "phone");
+    // HyperOS-style dock: phone, messages, browser, camera (whichever exist)
+    let wanted: [&[&str]; 4] = [
+        &["org.gnome.Calls", "org.kde.dialer"],
+        &["sm.puri.Chatty", "org.kde.spacebar"],
+        &["org.mozilla.firefox-esr", "firefox", "org.kde.angelfish"],
+        &["org.gnome.Snapshot", "megapixels", "org.kde.plasma.camera"],
+    ];
+    let dock: Vec<String> = wanted
+        .iter()
+        .filter_map(|opts| {
+            opts.iter().find_map(|o| ids.iter().find(|id| id.trim_end_matches(".desktop").eq_ignore_ascii_case(o)).cloned())
+        })
+        .collect();
+    if !dock.is_empty() {
+        layout.dock = dock;
+    }
+    layout
 }
 
 fn scan_apps() -> Vec<AppEntry> {
@@ -604,6 +711,35 @@ fn scan_apps() -> Vec<AppEntry> {
         .map(|s| s.split(':').map(|x| x.to_string()).collect::<Vec<_>>())
         .unwrap_or_default();
     desktop::scan(&dirs, &current)
+        .into_iter()
+        .filter(|e| !e.terminal && !HIDDEN_APPS.iter().any(|h| e.id.eq_ignore_ascii_case(h)))
+        .collect()
+}
+
+/// Helper entries that are not apps anyone opens from a phone home screen.
+const HIDDEN_APPS: &[&str] = &[
+    "foot.desktop",
+    "footclient.desktop",
+    "foot-server.desktop",
+    "ibus-setup.desktop",
+    "rygel-preferences.desktop",
+    "org.gnome.Tour.desktop",
+    "mobi.phosh.PhoshTour.desktop",
+    "org.kde.drkonqi.coredump.gui.desktop",
+    "sm.puri.OSK0.desktop",
+    "osk-select.desktop",
+];
+
+fn show_labels() -> bool {
+    std::env::var("RAKU_LABELS").is_ok_and(|v| v == "1")
+}
+
+/// Logical size of the first monitor, for grid metrics.
+fn monitor_size() -> Option<(f64, f64)> {
+    let display = gdk::Display::default()?;
+    let mon = display.monitors().item(0)?.downcast::<gdk::Monitor>().ok()?;
+    let g = mon.geometry();
+    Some((g.width() as f64, g.height() as f64))
 }
 
 fn home_path() -> PathBuf {
@@ -737,7 +873,7 @@ fn install_css(
 .raku-status-time {{ font-weight: 600; font-size: 16px; font-feature-settings: "tnum"; }}
 .raku-ember {{ background: #000000; border-radius: 999px; min-height: 34px; min-width: 120px; }}
 .raku-page {{ padding: 0; }}
-.raku-icon {{ background: none; border: none; box-shadow: none; min-width: 78px; min-height: 84px; padding: 4px; transition: transform 160ms ease-out; }}
+.raku-icon {{ background: none; border: none; box-shadow: none; padding: 4px; transition: transform 160ms ease-out; }}
 .raku-icon:active {{ transform: scale(0.92); }}
 .raku-icon image {{ -gtk-icon-shadow: 0 1px 3px rgba(0,0,0,0.35); }}
 .raku-icon:focus-visible {{ outline: 2px solid {accent}; outline-offset: 2px; border-radius: 18px; }}
@@ -745,7 +881,8 @@ fn install_css(
 .raku-search-pill {{ {glass} color: {on}; border-radius: 999px; min-height: 36px; min-width: 112px; padding: 0 16px; border: none; }}
 .raku-page-dot {{ background: {on}; border-radius: 3px; min-width: 6px; min-height: 6px; margin-top: 4px; margin-bottom: 4px; }}
 .raku-folder-tile {{ {glass} border-radius: 18px; padding: 6px; }}
-.raku-dock {{ {glass} border-radius: {panel}px; padding: 12px; min-height: 84px; }}
+.raku-dock {{ {glass} border-radius: {panel}px; padding: 10px 12px; margin-bottom: 14px; }}
+.raku-dock .raku-icon {{ padding: 2px 6px; }}
 .raku-folder, .raku-folder > contents {{ {glass} border-radius: {folder}px; padding: 18px; color: {on}; }}
 .raku-folder-title {{ font-weight: 600; font-size: 22px; margin-bottom: 8px; }}
 .raku-shelf-placeholder {{ font-size: 34px; font-weight: 700; margin: 24px; }}
